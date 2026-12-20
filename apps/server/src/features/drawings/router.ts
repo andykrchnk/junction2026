@@ -12,6 +12,8 @@ import {
     AdjustDrawingPpmZod,
     StoredPpmResultZod,
     DetectDrawingZod,
+    VerifyRoomZod,
+    RoomVerificationZod,
     DrawingIdZod,
     ReviewDrawingContextZod,
     DrawingSummaryZod,
@@ -33,6 +35,7 @@ import { getDrawing, processDrawing } from './operations';
 import { enqueueDrawing } from './processing-jobs';
 import { scanCommentsRouter } from './comments';
 import { updateEntityClass } from './entity-class';
+import { verifyRoom } from './verify-room';
 import { deleteEntity } from './delete-entity';
 
 export const drawingRouter = t.router({
@@ -226,6 +229,10 @@ export const drawingRouter = t.router({
         .input(DrawingIdZod)
         .output(DrawingZod)
         .query(({ input, ctx }) => getDrawing(input.id, ctx.user.id)),
+    verifyRoom: protectedProcedure
+        .input(VerifyRoomZod)
+        .output(RoomVerificationZod)
+        .mutation(({ input, ctx, signal }) => verifyRoom(input, ctx.user.id, signal)),
     detect: protectedProcedure
         .input(DetectDrawingZod)
         .output(DrawingZod)

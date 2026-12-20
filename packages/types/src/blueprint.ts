@@ -173,6 +173,36 @@ export const LayoutFixtureZod = ProcessingPredictionZod.shape.fixtures.element.o
     roomIds: ProcessingPredictionZod.shape.fixtures.element.shape.room_ids,
     enrichment: EntityEnrichmentZod,
 });
+export const VerifyRoomZod = z.object({
+    id: MongoIdZod,
+    blueprintId: z.string().min(1),
+    revision: z.string().min(1),
+    roomId: z.string().min(1),
+    provider: z.enum(['local', 'openai']),
+});
+export type VerifyRoom = z.infer<typeof VerifyRoomZod>;
+
+export const RoomUseZod = LayoutRoomZod.shape.class.exclude(['Background', 'Wall', 'Railing', 'Undefined']);
+export const RoomUseChoiceZod = z.enum([...RoomUseZod.options, 'unknown', 'mixed']);
+export const RoomEvidenceZod = z.enum(['printed_label', 'visual_context', 'both', 'insufficient', 'mixed']);
+const ProbabilityZod = z.number().min(0).max(1);
+export const RoomProbabilitiesZod = z.object({
+    use: z.record(RoomUseChoiceZod, ProbabilityZod),
+    basis: z.record(RoomEvidenceZod, ProbabilityZod),
+});
+export const RoomVerificationZod = VerifyRoomZod.extend({
+    model: z.string().min(1),
+    originalClass: LayoutRoomZod.shape.class,
+    use: RoomUseChoiceZod,
+    basis: RoomEvidenceZod,
+    probabilities: RoomProbabilitiesZod,
+    decision: z.discriminatedUnion('type', [
+        z.object({ type: z.literal('abstain') }),
+        z.object({ type: z.literal('confirm') }),
+        z.object({ type: z.literal('suggest'), class: RoomUseZod }),
+    ]),
+});
+
 export const DeleteEntityZod = z.object({
     id: MongoIdZod,
     blueprintId: z.string().min(1),

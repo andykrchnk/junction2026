@@ -1,4 +1,4 @@
-"""Single authenticated HTTP entrypoint. GPU dependencies remain in private workers."""
+"""Single authenticated HTTP entrypoint. Geometry and OCR run in private workers."""
 
 import asyncio
 import hmac
@@ -9,8 +9,10 @@ import httpx
 from fastapi import FastAPI, HTTPException, Request, UploadFile
 from fastapi.responses import JSONResponse
 from PIL import Image, UnidentifiedImageError
+from pydantic import ValidationError
 from starlette.concurrency import run_in_threadpool
 from config import Settings
+from clients.decisions import DecisionInput, decision_runtime
 from clients.workers import WorkerFailure, predict_raw
 from spatial import decode_polygons
 
@@ -23,7 +25,9 @@ Image.MAX_IMAGE_PIXELS = MAX_PIXELS
 async def lifespan(app):
     app.state.settings = Settings.load()
     app.state.capacity = asyncio.Semaphore(app.state.settings.concurrency)
-    yield
+    async with decision_runtime(app.state.settings.decision_model_path) as decide:
+        app.state.decide = decide
+        yield
 
 
 app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
@@ -113,6 +117,19 @@ def decode(data):
         raise HTTPException(413, "Image dimensions too large")
     except (UnidentifiedImageError, OSError, SyntaxError, ValueError):
         raise HTTPException(422, "Invalid image")
+
+
+@app.post("/v1/decisions")
+async def decisions(request: Request):
+    decide = request.app.state.decide
+    if decide is None:
+        raise HTTPException(503, "Local decisions unavailable")
+    try:
+        body = DecisionInput.model_validate_json(await request.body())
+    except ValidationError:
+        # Keep drawing data out of validation responses.
+        raise HTTPException(422, "Invalid decision request") from None
+    return await decide(body)
 
 
 @app.post("/v1/geometry")
