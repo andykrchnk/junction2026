@@ -55,7 +55,8 @@ async function waitFor(url, timeout) {
 
 async function startDecisions() {
     const directory = '.local/inference/decisions';
-    if (!existsSync(directory + '/key')) return '';
+    const model = 'official/pplx-decider-flash-v1.2';
+    if (!existsSync(directory + '/key') || !existsSync(directory + '/' + model)) return '';
     const probe = createServer().listen(8005, '127.0.0.1');
     try {
         await once(probe, 'listening');
@@ -70,15 +71,11 @@ async function startDecisions() {
         console.warn('Invalid local verification key. Skipping local verification.');
         return '';
     }
-    const child = spawn(
-        'venv/bin/mlx-decision',
-        ['server', '--model', './pplx-decider-flash-v1.2', '--host', '127.0.0.1', '--port', '8005', '--max-image-mp', '0.25'],
-        {
-            cwd: directory,
-            stdio: 'inherit',
-            env: { PATH: process.env.PATH, HOME: process.env.HOME, HF_HUB_OFFLINE: '1', MLX_DECISION_API_KEY: key },
-        },
-    );
+    const child = spawn('venv/bin/mlx-decision', ['server', '--model', model, '--host', '127.0.0.1', '--port', '8005', '--max-image-mp', '0.25'], {
+        cwd: directory,
+        stdio: 'inherit',
+        env: { PATH: process.env.PATH, HOME: process.env.HOME, HF_HUB_OFFLINE: '1', MLX_DECISION_API_KEY: key },
+    });
     children.add(child);
     const unavailable = () => {
         children.delete(child);
