@@ -2,7 +2,7 @@
 
 ## Rules
 
-HTTP routes own transport, authentication and response mapping. tRPC input/output uses shared schemas. Delegate business operations only where a real domain owner exists; avoid pass-through services. Keep auth public routes separate from protected procedures.
+HTTP routes own transport, authentication and response mapping. tRPC input/output uses shared schemas. New tRPC routers live under `trpc/routers/`. Validate access and pass explicit operation inputs to [services](services.md). Keep persistence and domain calculations out of the router. Keep auth public routes separate from protected procedures.
 
 ## Example
 

@@ -9,7 +9,8 @@
         "lint": "turbo run lint",
         "format": "prettier --write .",
         "check-types": "turbo run check-types",
-        "format:check": "prettier --check .",
+        "format:check": "node scripts/quality.mjs --format",
+        "quality": "node scripts/quality.mjs --check",
         "check-infra": "tsc --noEmit -p .railway/tsconfig.json",
         "prepare": "node -e \"if (require('node:fs').existsSync('.git')) require('node:child_process').execFileSync('git', ['config', 'core.hooksPath', '.githooks']);\"",
         "dev:inference": "uv run --no-project --python 3.11 apps/inference/local.py",
@@ -20,15 +21,23 @@
         "dev:ui": "node scripts/dev-ui.mjs",
         "setup:ui": "pnpm install"
     },
+    "lint-staged": {
+        "*": "node scripts/quality.mjs --write"
+    },
     "devDependencies": {
+        "@types/node": "^24.0.0",
         "@typescript/native": "npm:typescript@7.0.2",
         "eslint": "^9.39.4",
+        "eslint-plugin-react-hooks": "7.1.1",
+        "eslint-plugin-simple-import-sort": "14.0.0",
+        "lint-staged": "17.7.0",
         "prettier": "3.9.6",
+        "prettier-plugin-tailwindcss": "0.8.1",
+        "pyright": "1.1.414",
         "railway": "3.17.0",
         "turbo": "^2.11.11",
         "typescript": "npm:@typescript/typescript6@^6.0.2",
-        "typescript-eslint": "^8.65.0",
-        "@types/node": "^24.0.0"
+        "typescript-eslint": "^8.65.0"
     },
     "packageManager": "pnpm@11.25.0",
     "engines": {

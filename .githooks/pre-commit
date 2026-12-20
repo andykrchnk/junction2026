@@ -1,2 +1,2 @@
 #!/bin/sh
-exec node .githooks/pre-commit.mjs
+exec pnpm exec lint-staged

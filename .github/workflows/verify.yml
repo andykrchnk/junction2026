@@ -20,10 +20,11 @@ jobs:
             - uses: oven-sh/setup-bun@v2
               with:
                   bun-version: 1.2.22
+            - uses: astral-sh/setup-uv@v6
             - run: pnpm install --frozen-lockfile
             - run: pnpm --filter @repo/design-system build-storybook
             - run: pnpm build
             - run: pnpm check-types
             - run: pnpm lint
-            - run: pnpm format:check
+            - run: pnpm quality
             - run: pnpm check-infra

@@ -2,7 +2,7 @@
 
 ## Rules
 
-Import downward from routes/pages through features, entities, then shared/UI. State stays in its owning model.ts. Do not move one-use logic into shared just to bypass a boundary.
+Import downward from routes/pages through widgets, features, entities, then shared/UI. State stays in its owning model.ts. Do not move one-use logic into shared just to bypass a boundary.
 
 ## Example
 
