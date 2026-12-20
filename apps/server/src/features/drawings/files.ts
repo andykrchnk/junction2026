@@ -128,18 +128,20 @@ drawingFiles.get('/:id/file', async (c) => {
     return c.body(Buffer.concat(chunks));
 });
 
-// Geometry coordinates refer to this exact oriented/rasterized image, not the source file's raw pixels.
-drawingFiles.get('/:id/predictions/:page/image', async (c) => {
+// Resolve file IDs from the owned page. Never accept a GridFS ID from the caller.
+drawingFiles.get('/:id/predictions/:page/:stage', async (c) => {
     const id = MongoIdZod.safeParse(c.req.param('id'));
     const page = z.coerce.number().int().positive().safeParse(c.req.param('page'));
-    if (!id.success || !page.success) return c.json({ message: 'Prediction page not found.' }, 404);
+    const stage = z.enum(['image', 'geometry', 'ocr']).safeParse(c.req.param('stage'));
+    if (!id.success || !page.success || !stage.success) return c.json({ message: 'Prediction page not found.' }, 404);
     const doc = await db.drawing.DrawingModel.findOne({ _id: id.data, ownerId: c.get('user')?.id }).lean();
     if (!doc) return c.json({ message: 'Prediction page not found.' }, 404);
-    const raster = db.drawing.DrawingDto(doc).blueprints.find((item) => item.pageNumber === page.data)?.raster;
-    if (!raster) return c.json({ message: 'Prediction page not found.' }, 404);
+    const blueprint = db.drawing.DrawingDto(doc).blueprints.find((item) => item.pageNumber === page.data);
+    const file = stage.data === 'image' ? blueprint?.raster : blueprint?.inference?.[stage.data];
+    if (!file) return c.json({ message: 'Prediction page not found.' }, 404);
     const chunks: Buffer[] = [];
-    for await (const chunk of blueprintFiles.openDownloadStream(new ObjectId(raster.fileId))) chunks.push(Buffer.from(chunk));
-    c.header('Content-Type', 'image/png');
+    for await (const chunk of blueprintFiles.openDownloadStream(new ObjectId(file.fileId))) chunks.push(Buffer.from(chunk));
+    c.header('Content-Type', stage.data === 'image' ? 'image/png' : 'application/json');
     c.header('Cache-Control', 'private, no-store');
     return c.body(Buffer.concat(chunks));
 });

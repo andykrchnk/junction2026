@@ -3,20 +3,16 @@
 import asyncio
 import hmac
 import io
-import json
 import warnings
 from contextlib import asynccontextmanager
-from zipfile import ZipFile, ZIP_DEFLATED
-from typing import Literal
 import httpx
 from fastapi import FastAPI, HTTPException, Request, UploadFile
-from fastapi.responses import JSONResponse, Response
+from fastapi.responses import JSONResponse
 from PIL import Image, UnidentifiedImageError
 from starlette.concurrency import run_in_threadpool
 from config import Settings
-from pipeline import process
-from schemas import ProcessingResponse
-from clients.workers import WorkerFailure
+from clients.workers import WorkerFailure, predict_raw
+from spatial import decode_polygons
 
 MAX_BYTES = 25 * 1024 * 1024
 MAX_PIXELS = 40_000_000
@@ -26,7 +22,6 @@ Image.MAX_IMAGE_PIXELS = MAX_PIXELS
 @asynccontextmanager
 async def lifespan(app):
     app.state.settings = Settings.load()
-    app.state.settings.artifact_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
     app.state.capacity = asyncio.Semaphore(app.state.settings.concurrency)
     yield
 
@@ -97,11 +92,6 @@ async def ready(request: Request):
     return {"status": "ready"}
 
 
-@app.get("/v1/schema")
-def schema():
-    return ProcessingResponse.model_json_schema(by_alias=True)
-
-
 def decode(data):
     try:
         with warnings.catch_warnings():
@@ -125,19 +115,29 @@ def decode(data):
         raise HTTPException(422, "Invalid image")
 
 
-async def acquire_upload(request, image):
-    data = await image.read(MAX_BYTES + 1)
-    if len(data) > MAX_BYTES:
-        raise HTTPException(413, "Upload exceeds 25 MiB")
-    return data
+@app.post("/v1/geometry")
+async def geometry(request: Request, image: UploadFile):
+    return await run_model(request, image, "cubicasa-detail")
 
 
-@app.post("/v1/process")
-async def processing(
-    request: Request,
-    image: UploadFile,
-    response_format: Literal["json", "zip"] = "json",
-):
+@app.post("/v1/ocr")
+async def ocr(request: Request, image: UploadFile):
+    return await run_model(request, image, "paddleocr")
+
+
+def model_output(raster, encoded, settings, model):
+    url = settings.geometry_url if model == "cubicasa-detail" else settings.ocr_url
+    worker, raw = predict_raw(url, settings.api_key, encoded, model)
+    if (worker.image.width, worker.image.height) != raster.size:
+        raise ValueError("Worker coordinate system mismatch")
+    if model == "paddleocr":
+        if worker.ocr is None:
+            raise ValueError("Missing OCR tokens")
+        return {"prediction": raw}
+    return {"prediction": raw, **decode_polygons(worker)}
+
+
+async def run_model(request, image, model):
     capacity = request.app.state.capacity
     try:
         if capacity.locked():
@@ -145,11 +145,13 @@ async def processing(
                 503, "Processing busy; retry later", headers={"Retry-After": "1"}
             )
         async with capacity:
-            data = await acquire_upload(request, image)
+            data = await image.read(MAX_BYTES + 1)
+            if len(data) > MAX_BYTES:
+                raise HTTPException(413, "Upload exceeds 25 MiB")
             raster, encoded = await run_in_threadpool(decode, data)
             try:
-                result, degraded = await run_in_threadpool(
-                    process, raster, encoded, request.app.state.settings
+                return await run_in_threadpool(
+                    model_output, raster, encoded, request.app.state.settings, model
                 )
             except WorkerFailure as error:
                 raise HTTPException(
@@ -158,69 +160,6 @@ async def processing(
                 ) from error
             except (ValueError, KeyError, TypeError):
                 raise HTTPException(502, "Processing output failed validation")
-            headers = {"X-Processing-Degraded": ",".join(degraded)} if degraded else {}
-            if response_format == "json":
-                return JSONResponse(result, headers=headers)
-            buffer = io.BytesIO()
-            with ZipFile(buffer, "w", ZIP_DEFLATED) as archive:
-                archive.writestr("predictions.json", json.dumps(result))
-            return Response(
-                buffer.getvalue(),
-                media_type="application/zip",
-                headers={
-                    **headers,
-                    "Content-Disposition": 'attachment; filename="prediction.zip"',
-                },
-            )
-    finally:
-        await image.close()
-
-
-@app.post("/v1/predictions")
-async def legacy(
-    request: Request,
-    image: UploadFile,
-    model: Literal[
-        "cubicasa",
-        "cubicasa-detail",
-        "paddleocr",
-    ] = "cubicasa",
-    response_format: Literal["json", "zip"] = "json",
-):
-    try:
-        if not request.app.state.settings.legacy_url:
-            raise HTTPException(404, "Legacy inference is disabled")
-        data = await acquire_upload(request, image)
-        await run_in_threadpool(decode, data)
-        async with httpx.AsyncClient(timeout=180, follow_redirects=False) as client:
-            upstream = await client.post(
-                request.app.state.settings.legacy_url + "/v1/predictions",
-                params={"model": model, "response_format": response_format},
-                headers={"x-api-key": request.app.state.settings.api_key},
-                files={"image": ("drawing.png", data, "application/octet-stream")},
-            )
-        if upstream.status_code != 200:
-            raise HTTPException(
-                (
-                    upstream.status_code
-                    if upstream.status_code in {413, 415, 422, 503, 504}
-                    else 502
-                ),
-                "Legacy inference request failed",
-            )
-        return Response(
-            upstream.content,
-            media_type=upstream.headers.get("content-type", "application/json"),
-            headers=(
-                {"Content-Disposition": 'attachment; filename="prediction.zip"'}
-                if response_format == "zip"
-                else {}
-            ),
-        )
-    except httpx.TimeoutException:
-        raise HTTPException(504, "Legacy inference timed out")
-    except httpx.HTTPError:
-        raise HTTPException(502, "Legacy inference unavailable")
     finally:
         await image.close()
 

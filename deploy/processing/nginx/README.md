@@ -1,7 +1,7 @@
 # Public inference HTTPS endpoint
 
 Nginx terminates HTTPS at `inference.junction2026.kavostudio.dev` and forwards
-`/v1/process`, `/v1/schema`, and the compatibility `/v1/predictions` endpoint to
+`/v1/geometry` and `/v1/ocr` to
 `127.0.0.1:8002`. API-key authentication remains in the processing service.
 Docker ports and worker services remain private. No dashboard, artifacts, or
 API documentation routes are published. The consumer backend must keep the API

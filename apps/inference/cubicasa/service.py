@@ -3,12 +3,9 @@
 import asyncio
 import hmac
 import io
-import json
 import logging
 import time
 import secrets
-import urllib.error
-import urllib.request
 import os
 import shutil
 import tempfile
@@ -19,7 +16,7 @@ from typing import Literal
 from zipfile import ZIP_DEFLATED, ZipFile
 
 from fastapi import FastAPI, HTTPException, Request, UploadFile
-from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.responses import FileResponse, JSONResponse
 from PIL import Image, UnidentifiedImageError
 from starlette.background import BackgroundTask
 from starlette.concurrency import run_in_threadpool
@@ -56,15 +53,6 @@ async def lifespan(app: FastAPI):
     app.state.segmentor = await run_in_threadpool(
         load_adapter, local_model, None if device == "auto" else device
     )
-    # Deployment-owned allowlist: request values can never become arbitrary URLs.
-    app.state.backends = {
-        name: url
-        for name, url in {
-            "cubicasa-detail": os.environ.get("CUBICASA_DETAIL_URL"),
-            "paddleocr": os.environ.get("PADDLEOCR_URL"),
-        }.items()
-        if url
-    }
     yield
     del app.state.segmentor
 
@@ -104,7 +92,6 @@ def ready(request: Request):
         "status": "ready",
         "device": request.app.state.segmentor.device,
         "local_model": request.app.state.local_model,
-        "configured_backends": list(request.app.state.backends),
     }
 
 
@@ -153,76 +140,6 @@ def predict(segmentor, data: bytes, response_format: str):
             shutil.rmtree(directory)
 
 
-def proxy_prediction(
-    url: str, api_key: str, data: bytes, response_format: str, model: str
-):
-    validate_image(data)
-    # Neither boundary nor filename contains client-controlled text.
-    boundary = "junction-" + secrets.token_hex(16)
-    body = (
-        (
-            f'--{boundary}\r\nContent-Disposition: form-data; name="image"; filename="drawing.png"\r\n'
-            "Content-Type: application/octet-stream\r\n\r\n"
-        ).encode()
-        + data
-        + f"\r\n--{boundary}--\r\n".encode()
-    )
-    upstream = urllib.request.Request(
-        url.rstrip("/")
-        + f"/v1/predictions?model={model}&response_format={response_format}",
-        data=body,
-        headers={
-            "X-API-Key": api_key,
-            "Content-Type": f"multipart/form-data; boundary={boundary}",
-        },
-    )
-
-    class NoRedirect(urllib.request.HTTPRedirectHandler):
-        def redirect_request(self, req, fp, code, msg, headers, newurl):
-            return None
-
-    try:
-        with urllib.request.build_opener(NoRedirect).open(
-            upstream, timeout=180
-        ) as response:
-            payload = response.read(256 * 1024 * 1024 + 1)
-            if len(payload) > 256 * 1024 * 1024:
-                raise HTTPException(502, "Model response too large")
-            if response_format == "json":
-                summary = json.loads(payload)
-                if (
-                    not isinstance(summary, dict)
-                    or not isinstance(summary.get("model"), dict)
-                    or summary["model"].get("name") != model
-                ):
-                    raise HTTPException(502, "Unexpected model response")
-                return JSONResponse(summary)
-            return Response(
-                payload,
-                media_type="application/zip",
-                headers={
-                    "Content-Disposition": 'attachment; filename="prediction.zip"'
-                },
-            )
-    except urllib.error.HTTPError as error:
-        code = error.code if error.code in {413, 415, 422, 503, 504} else 502
-        raise HTTPException(
-            code,
-            "Model worker rejected inference",
-            headers={"Retry-After": "5"} if code == 503 else None,
-        ) from error
-    except TimeoutError as error:
-        raise HTTPException(504, "Model worker timed out") from error
-    except urllib.error.URLError as error:
-        if isinstance(error.reason, TimeoutError):
-            raise HTTPException(504, "Model worker timed out") from error
-        raise HTTPException(502, "Model worker unavailable") from error
-    except ValueError as error:
-        raise HTTPException(
-            502, "Model worker unavailable or returned invalid data"
-        ) from error
-
-
 @app.post("/v1/predictions")
 async def predictions(
     request: Request,
@@ -238,38 +155,28 @@ async def predictions(
         data = await image.read(MAX_UPLOAD_BYTES + 1)
         if len(data) > MAX_UPLOAD_BYTES:
             raise HTTPException(413, "Upload exceeds 25 MiB")
-        if model == request.app.state.local_model:
-            capacity = request.app.state.inference_capacity
-            # No await between checking capacity and acquiring it: excess work
-            # returns to the caller's durable queue instead of timing out here.
-            if capacity.locked():
-                raise HTTPException(
-                    503, "Model worker busy; retry later", headers={"Retry-After": "5"}
-                )
-            async with capacity:
-                started = time.monotonic()
-                request_id = secrets.token_hex(8)
-                logger = logging.getLogger("uvicorn.error")
-                logger.info("Inference started id=%s model=%s", request_id, model)
-                try:
-                    return await run_in_threadpool(
-                        predict, request.app.state.segmentor, data, response_format
-                    )
-                finally:
-                    logger.info(
-                        "Inference finished id=%s model=%s seconds=%.3f",
-                        request_id, model, time.monotonic() - started,
-                    )
-        backend = request.app.state.backends.get(model)
-        if backend is None:
+        if model != request.app.state.local_model:
+            raise HTTPException(422, "Model is not hosted by this worker")
+        capacity = request.app.state.inference_capacity
+        # No await between checking capacity and acquiring it: excess work
+        # returns to the caller's durable queue instead of timing out here.
+        if capacity.locked():
             raise HTTPException(
-                503, "Selected model is not available for raster inference"
+                503, "Model worker busy; retry later", headers={"Retry-After": "5"}
             )
-        # The destination worker owns its own capacity; forwarding must not
-        # hold the local model's inference slot.
-        return await run_in_threadpool(
-            proxy_prediction, backend, request.app.state.api_key,
-            data, response_format, model,
-        )
+        async with capacity:
+            started = time.monotonic()
+            request_id = secrets.token_hex(8)
+            logger = logging.getLogger("uvicorn.error")
+            logger.info("Inference started id=%s model=%s", request_id, model)
+            try:
+                return await run_in_threadpool(
+                    predict, request.app.state.segmentor, data, response_format
+                )
+            finally:
+                logger.info(
+                    "Inference finished id=%s model=%s seconds=%.3f",
+                    request_id, model, time.monotonic() - started,
+                )
     finally:
         await image.close()
