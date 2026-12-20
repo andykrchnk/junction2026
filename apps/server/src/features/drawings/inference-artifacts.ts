@@ -1,9 +1,10 @@
 import { createHash } from 'node:crypto';
 import { ObjectId } from 'mongodb';
+import { z } from 'zod';
 import type { Blueprint, ProcessingPrediction } from '@repo/types';
 import { db } from '../../db';
 import { blueprintFiles } from './files';
-import { GeometryOutputZod, associateTokens, resolveGeometry } from './inference-layout';
+import { GeometryOutputZod, OcrOutputZod, associateTokens, resolveGeometry } from './inference-layout';
 import { InferenceError, predictGeometry, predictOcr } from './inference';
 import type { Raster } from './raster';
 
@@ -115,4 +116,19 @@ export async function retryOcr(params: Omit<StageContext, 'raster'>) {
     const page = { bytes, width: raster.width, height: raster.height };
     if (rasterHash(page) !== inference.rasterHash) throw new InferenceError('The stored page does not match the saved geometry.');
     await recognize({ ...params, raster: page }, inference, layout.source.prediction);
+}
+
+const RoomTokensZod = OcrOutputZod.extend({
+    tokensByTarget: z.record(z.string(), z.array(z.number().int().nonnegative())),
+}).refine(({ tokensByTarget, prediction }) => Object.values(tokensByTarget).every((indices) => indices.every((index) => index < prediction.ocr.length)));
+
+export async function readRoomEvidence(blueprint: Blueprint, roomId: string, signal: AbortSignal) {
+    if (!blueprint.raster) throw new Error('Missing raster.');
+    const bytes = await readFile(blueprint.raster.fileId, signal);
+    const ocr = blueprint.inference?.ocr;
+    if (!ocr) return { bytes, tokens: [] };
+    const payload: unknown = JSON.parse((await readFile(ocr.fileId, signal)).toString('utf8'));
+    const { prediction, tokensByTarget } = RoomTokensZod.parse(payload);
+    const tokens = (tokensByTarget[roomId] ?? []).slice(0, 32).map((index) => prediction.ocr[index].text.slice(0, 100));
+    return { bytes, tokens };
 }

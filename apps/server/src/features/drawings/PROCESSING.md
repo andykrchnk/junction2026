@@ -108,3 +108,19 @@ Compare the same page and completed object counts before/after changes. Separate
 image preparation measurements from provider and end-to-end latency. Contrast
 recovery should remain disabled for a consistent baseline. Shared overview bytes
 do not establish improved model accuracy, and concurrency does not weaken checks.
+
+## Room verification
+
+`drawings.verifyRoom({ id, blueprintId, roomId, revision, provider })` requests
+a suggestion for one room in the current layout. Only the owner can request it.
+The response includes the original class, revision, model, evidence category
+and a decision of `suggest`, `confirm` or `abstain`. This operation never updates
+the layout. Discard a result if its revision is stale.
+
+The caller must explicitly choose `local` or `openai`. Both receive a clean
+crop, a marked crop, a resized overview of the entire sheet, the current class
+and up to 32 associated OCR tokens. Choosing OpenAI sends that evidence to the
+cloud. Local verification uses the loopback MLX worker and never falls back to
+OpenAI. A provider failure returns an error. Mixed spaces and insufficient
+evidence produce an abstention. Verification is separate from automatic
+drawing analysis and chat.

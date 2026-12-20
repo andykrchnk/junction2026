@@ -41,6 +41,23 @@ inference and passes its local credentials to the API automatically.
 The standalone inference command requires no cloud credentials. The backend stores the separate geometry and OCR results in GridFS. It still uses
 OpenAI for subsequent analysis and chat when configured.
 
+## Optional local room verification
+
+On Apple Silicon, run `pnpm setup:decisions` once and restart `pnpm dev`.
+Setup installs MLX Decision in an isolated Python 3.13 environment and checks
+the model files against pinned SHA-256 digests. Allow roughly 4 GB of free
+space plus temporary download space. The 4-bit text checkpoint comes from
+[Jakevin](https://huggingface.co/Jakevin/pplx-decider-flash-v1.2-mlx).
+The vision encoder comes from the original
+[Perplexity release](https://huggingface.co/perplexity-ai/pplx-decider-flash-v1.2).
+Setup extracts the encoder from the published shard without downloading the
+full text model again.
+
+The development launcher starts MLX Decision on loopback port 8005 in offline
+mode when the setup key is present. The worker uses one model and requires a
+bearer token on its inference endpoints. Check `http://127.0.0.1:8005/health`
+for the loaded model. The geometry and OCR workers run independently.
+
 ## GPU deployment
 
 The standalone Compose project is named `junction-processing`. Existing servers

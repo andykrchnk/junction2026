@@ -53,6 +53,42 @@ async function waitFor(url, timeout) {
     throw new Error(`Timed out waiting for ${url}`);
 }
 
+async function startDecisions() {
+    const directory = '.local/inference/decisions';
+    if (!existsSync(directory + '/key')) return '';
+    const probe = createServer().listen(8005, '127.0.0.1');
+    try {
+        await once(probe, 'listening');
+    } catch {
+        console.warn('Port 8005 is unavailable. Skipping local verification.');
+        return '';
+    } finally {
+        if (probe.listening) probe.close();
+    }
+    const key = readFileSync(directory + '/key', 'utf8').trim();
+    if (!/^[a-f0-9]{64}$/.test(key)) {
+        console.warn('Invalid local verification key. Skipping local verification.');
+        return '';
+    }
+    const child = spawn(
+        'venv/bin/mlx-decision',
+        ['server', '--model', './pplx-decider-flash-v1.2', '--host', '127.0.0.1', '--port', '8005', '--max-image-mp', '0.25'],
+        {
+            cwd: directory,
+            stdio: 'inherit',
+            env: { PATH: process.env.PATH, HOME: process.env.HOME, HF_HUB_OFFLINE: '1', MLX_DECISION_API_KEY: key },
+        },
+    );
+    children.add(child);
+    const unavailable = () => {
+        children.delete(child);
+        if (!shutdown.signal.aborted) console.warn('Local verification is unavailable. Detection remains enabled.');
+    };
+    child.once('error', unavailable);
+    child.once('exit', unavailable);
+    return key;
+}
+
 async function run() {
     // Don't mistake another checkout's server for a successful startup.
     for (const port of [3000, 3001, 8002, 8003, 8004]) {
@@ -93,6 +129,7 @@ async function run() {
         ALLOW_SIGNUP: 'true',
         MONGODB_URI: 'mongodb://127.0.0.1:27018/?replicaSet=junction&directConnection=true',
         MONGODB_DB_NAME: 'junction_dev',
+        MLX_DECISION_API_KEY: await startDecisions(),
         INFERENCE_BASE_URL: inference,
         INFERENCE_API_KEY,
         DRAWING_PROCESSING_CONCURRENCY: '1',
