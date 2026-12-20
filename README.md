@@ -18,46 +18,55 @@ fonts and challenge data, which retain their own terms.
 ## Applications
 
 - `apps/app` (`@repo/app`): TanStack Start in SPA mode, Fluid Functionalism components first with shadcn/ui fallback, Tailwind, TanStack Form, typed tRPC and Effector.
-- `apps/server` (`@repo/server`): Hono on Bun, tRPC, Mongoose application users and Better Auth email/password identities backed by MongoDB Atlas.
+- `apps/server` (`@repo/server`): Hono on Bun, tRPC, Mongoose application users and Better Auth email/password identities backed by MongoDB.
+- [`apps/inference`](apps/inference/README.md): Python processing API, CubiCasa geometry and PaddleOCR. Use `pnpm dev:inference` to run it separately.
 - `packages/types` (`@repo/types`): shared Zod schemas and inferred contracts.
 - `.agents`: scoped engineering patterns and review/PR skills. See [AGENTS.md](AGENTS.md).
 - `research`: supplied challenge research and dataset inspection.
 
 ## Local development
 
-Use Node 24+, pnpm 11.25.0 and Bun 1.2.22. The API Docker image pins Bun to match Renwio's stable runtime.
+Install Node 24+, pnpm 11.25.0, Bun (deployment uses 1.2.22), uv and Docker with Compose. On macOS, use Docker Desktop.
 
 ```sh
 pnpm install
-cp .env.example .env
-cp apps/app/.env.example apps/app/.env
-```
-
-Set `MONGODB_URI` to an Atlas connection URI, `MONGODB_DB_NAME` to this project's database, and `BETTER_AUTH_SECRET` to a random value of at least 32 characters. For example, generate a secret with `openssl rand -base64 32`. URL-encode special characters in database credentials. Allow the development/deployment host through Atlas network access. MongoDB is external; no database container is needed.
-
-```sh
 pnpm dev
 ```
 
-The dashboard runs at `http://localhost:3000`; the API at `http://localhost:3001`. `/register` creates an account and signs in, `/login` signs in, and `/` requires a server-validated session and application user. Sign-out revokes the session and clears the frontend identity/cache. Better Auth owns `betterauth-users`, `betterauth-accounts`, `betterauth-sessions` and `betterauth-verifications`. Passwords are handled by Better Auth, not application code.
+Open [the dashboard](http://127.0.0.1:3000) and register a local account. Use the same host as the printed URL for authentication. No environment files are required for local detection.
 
-Application profiles live in a separate `users` collection with independent IDs, a unique `betterAuthUserId` link, email and timestamps. Renwio-style schema/DTO modules are exposed through `db.user`; request context distinguishes identity, session and application user. Signup retains Better Auth's validation and rate limits, creates the application profile before returning success, and compensates by removing the identity if profile creation fails. Startup initializes the application user indexes. Mongoose and Better Auth share the same Atlas client.
+- Compose starts a single-node MongoDB replica set on `127.0.0.1:27018`. Its named volume keeps local accounts, drawings and jobs separate from Atlas. It has no database password and listens only on loopback on the host.
+- The [inference server](apps/inference/README.md) runs natively on port 8002. The first run downloads Python dependencies and model weights. Allow time for both workers to load. Gemini verification is disabled.
+- The API on port 3001 starts its worker after inference is ready. It processes one page at a time. Local auth and inference secrets persist in ignored `.local/` files. The launcher overrides database, auth and inference settings without editing existing environment files.
+- If the server has an `OPENAI_API_KEY` in the environment or root `.env`, analysis and chat can send drawing content to OpenAI and incur charges. Use `OPENAI_API_KEY='' pnpm dev` for local detection only.
 
-`VITE_API_URL` is public and is embedded at build time. Database credentials and the auth secret belong only in the root server `.env` and server deployment variables. Email verification and password-reset email delivery are outside this PoC.
+Ctrl+C stops the native processes. Run `pnpm dev:down` to stop and remove the database container while preserving its volume. Run `pnpm dev` again to restart.
+
+### Remote services
+
+`pnpm dev:remote` retains the previous Turbo workflow. Copy `.env.example` to `.env` and `apps/app/.env.example` to `apps/app/.env` if missing. Configure Atlas access, `MONGODB_URI`, a dedicated `MONGODB_DB_NAME`, a random `BETTER_AUTH_SECRET` of at least 32 characters and the remote provider settings. The remote workflow defaults to `http://localhost:3000` and `http://localhost:3001`.
+
+### Authentication
+
+`/register` creates an account and signs in, `/login` signs in, and `/` requires a server-validated session and application user. Sign-out revokes the session and clears the frontend identity/cache. Better Auth owns `betterauth-users`, `betterauth-accounts`, `betterauth-sessions` and `betterauth-verifications`. Passwords are handled by Better Auth, not application code.
+
+Application profiles live in a separate `users` collection with independent IDs, a unique `betterAuthUserId` link, email and timestamps. Renwio-style schema/DTO modules are exposed through `db.user`; request context distinguishes identity, session and application user. Signup retains Better Auth's validation and rate limits, creates the application profile before returning success, and compensates by removing the identity if profile creation fails. Startup initializes the application user indexes. Mongoose and Better Auth share the same MongoDB client.
+
+`VITE_API_URL` is public and is embedded at build time. Keep database credentials and auth secrets server-side. Email verification and password-reset email delivery are outside this PoC.
 
 ## Blueprint PoC
 
-Create a session at `/`, upload one JPEG/PNG/PDF, review the initial analysis, then chat. The original is stored in Atlas GridFS (`blueprints.files` / `blueprints.chunks`). Application-owned `drawings` documents hold attachment metadata, immutable analysis and up to 100 question/answer turns. Sessions are private to their application user; their URLs can be bookmarked.
+Create a session at `/`, upload one JPEG/PNG/PDF, review the initial analysis, then chat. The original is stored in MongoDB GridFS (`blueprints.files` / `blueprints.chunks`). Application-owned `drawings` documents hold attachment metadata, immutable analysis and up to 100 question/answer turns. Sessions are private to their application user; their URLs can be bookmarked.
 
 Set server-only `OPENAI_API_KEY`. The model is selected in `apps/server/src/shared/config.ts` and shared by analysis and chat. Auth and file upload work without a key; analysis/chat explain the missing configuration. No OpenAI key is bundled into the app, and SDK tracing is disabled for drawing content.
 
-Uploads are limited to 20 MB and PDFs to 10 pages. Upload atomically queues background processing in MongoDB. The existing Agenda worker schedules each blueprint page independently, so pages in one session can run concurrently within `DRAWING_PROCESSING_CONCURRENCY` (default 15 per backend instance). Closing the browser does not pause processing. Each page retains its own retries, write token and saved checkpoints; completed work survives restarts. Chat keeps its two-minute model deadline and foreground session lease. No separate database, Redis or database container is required. See [durable processing](apps/server/src/features/drawings/PROCESSING.md) for scheduling, recovery and provider limits.
+Uploads are limited to 20 MB and PDFs to 10 pages. Upload atomically queues background processing in MongoDB. The existing Agenda worker schedules each blueprint page independently, so pages in one session can run concurrently within `DRAWING_PROCESSING_CONCURRENCY` (default 15 per backend instance). Closing the browser does not pause processing. Each page retains its own retries, write token and saved checkpoints; completed work survives restarts. Chat keeps its two-minute model deadline and foreground session lease. The worker uses the application database without Redis. See [durable processing](apps/server/src/features/drawings/PROCESSING.md) for scheduling, recovery and provider limits.
 
 The Agents SDK session is reconstructed from saved MongoDB question/answer turns for every request. Only initial analysis receives the blueprint. Subsequent answers use saved analysis, saved detector predictions and conversation history, identifying evidence by page and descriptive location. Missing facts trigger a structured clarification when the user can supply them. Clarification questions and user replies are saved in the conversation and rehydrated after refresh or redeployment. The assistant may calculate from explicit user-supplied inputs, labels those inputs separately, and keeps the original drawing analysis unchanged. If the task cannot be resolved, it returns cannot_determine rather than inventing an answer. This is a rough visual-analysis prototype, not a reliable quantity takeoff system. The first analysis includes classification, view-specific printed measurement references and selected object boxes. The preview overlays those boxes on images or PDF pages, filters them by kind and shows their evidence and assumptions. Recognition is labelled clear or uncertain, not presented as a probability. Boxes are approximate visual pointers, not room boundaries or scale calibration. Existing saved sessions remain readable without invented metadata. Corrections, file replacement and deletion controls are not implemented. A small analyzer function can later be replaced without changing the chat contract.
 
 ## Drawing processing backend integration
 
-Set server-only `INFERENCE_BASE_URL` and `INFERENCE_API_KEY` together. The URL is the public HTTPS base address of Andy’s service; the key must match its ASCII key of at least 32 characters. Neither value is exposed to the browser. `INFERENCE_TIMEOUT_MS` defaults to 240000 and accepts 5000–240000. With neither setting present, detection reports `not_configured` and new OpenAI analyses wait for configuration. Chat remains available for already analyzed sessions.
+Set server-only `INFERENCE_BASE_URL` and `INFERENCE_API_KEY` together. For [local inference](apps/inference/README.md), use the generated loopback configuration. For remote inference, use the public HTTPS base address of the service; the key must match its ASCII key of at least 32 characters. Neither value is exposed to the browser. `INFERENCE_TIMEOUT_MS` defaults to 240000 and accepts 5000–240000. With neither setting present, detection reports `not_configured` and new OpenAI analyses wait for configuration. Chat remains available for already analyzed sessions.
 
 After upload, each page's backend job saves NN detection before requesting OpenAI analysis for that page. Other pages can detect or analyze concurrently; no frontend processing loop is involved. OpenAI receives saved candidate context and is instructed to verify rather than blindly repeat predictions. The authenticated mutations `drawings.detect({ id, page })` and `drawings.analyze({ id })` enqueue work and return promptly. Completed inference and entity checkpoints are reused. Page failures retain saved results and do not block siblings; explicit retries resume incomplete work. The browser polls progress and subscribes to live chat tool activity. TLS certificate verification remains enabled; configure the public inference hostname with a valid certificate rather than an old tunnel address.
 
@@ -67,7 +76,7 @@ The backend normalizes image EXIF orientation and rasterizes each PDF page to PN
 
 To draw these geometries, fetch the matching authenticated `GET /api/drawings/:id/predictions/:page/image` and use the saved page width/height. Do not overlay pixel coordinates directly on a differently oriented or sized source image. The existing OpenAI observation overlay is separate; the NN property list is exposed for frontend integration, not silently converted to OpenAI observations. Chat receives detected counts and bounded candidate metadata, attributes them as predictions and reports incomplete page coverage. Full geometries and raw responses remain in MongoDB. Detection context is capped to leave room within MongoDB’s document limit.
 
-After all geometry pages are saved, the server renders two 1200×800 PNG session covers directly from recognized room Polygon/MultiPolygon outlines, including holes. The light cover has a pure white background; the dark cover has a pure black background. Both use stable class colors and contain no drawing raster, labels, fixtures or room fills. Multi-page plans are arranged in a grid. PNGs live in Atlas GridFS; `drawing.covers` stores `lightFileId` and `darkFileId`. Session cards load the matching theme through the owner-authenticated `GET /api/drawings/:id/covers/:theme` route. Legacy scans without covers remain readable. Retrying detection for a completed page can create missing covers from saved geometry without calling inference again; existing covers are reused. Cover failures preserve successful detection results.
+After all geometry pages are saved, the server renders two 1200×800 PNG session covers directly from recognized room Polygon/MultiPolygon outlines, including holes. The light cover has a pure white background; the dark cover has a pure black background. Both use stable class colors and contain no drawing raster, labels, fixtures or room fills. Multi-page plans are arranged in a grid. PNGs live in MongoDB GridFS; `drawing.covers` stores `lightFileId` and `darkFileId`. Session cards load the matching theme through the owner-authenticated `GET /api/drawings/:id/covers/:theme` route. Legacy scans without covers remain readable. Retrying detection for a completed page can create missing covers from saved geometry without calling inference again; existing covers are reused. Cover failures preserve successful detection results.
 
 ## Canvas workspace
 
@@ -117,7 +126,7 @@ pnpm check-infra
 bun test apps/server/test/drawings.test.ts packages/types/test/analysis.test.ts
 ```
 
-The project retains the TypeScript 7 compiler as `@typescript/native` and uses the TypeScript 6 compatibility API for ESLint. Generated route types are committed and regenerated by Vite. Live account lifecycle verification requires Atlas credentials. The drawing tests run two offline SDK regression cases by default. To run the Atlas integration cases (OpenAI is mocked), use:
+The project retains the TypeScript 7 compiler as `@typescript/native` and uses the TypeScript 6 compatibility API for ESLint. Generated route types are committed and regenerated by Vite. Local account lifecycle verification uses Compose MongoDB. The drawing tests run two offline SDK regression cases by default. To run the Atlas integration cases (OpenAI is mocked), use:
 
 ```sh
 RUN_DRAWING_TESTS=1 bun --env-file=.env test apps/server/test/drawings.test.ts

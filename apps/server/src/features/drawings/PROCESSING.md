@@ -7,7 +7,7 @@ an Agenda job for each blueprint page in a run. A crash after upload but before 
 work. GridFS uploads are preserved when a failed write acknowledgement leaves
 attachment ownership uncertain.
 
-Agenda 6.2.8 with `@agendajs/mongo-backend` 4.0.5 uses the existing Atlas connection
+Agenda 6.2.8 with `@agendajs/mongo-backend` 4.0.5 uses the existing MongoDB connection
 and the `drawingJobs` collection. No Redis, separate database or open browser is
 required. Agenda owns polling, locks, concurrency and job scheduling. A unique
 index on the run ID and page prevents duplicate jobs across backend replicas; insert-only

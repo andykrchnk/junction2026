@@ -1,6 +1,6 @@
 # Junction 2026
 
-Construction drawing intelligence workspace. `apps/app` is the TanStack Start dashboard; `apps/server` is the Bun/Hono API. MongoDB Atlas stores Better Auth users and sessions.
+Construction drawing intelligence workspace. `apps/app` is the TanStack Start dashboard; `apps/server` is the Bun/Hono API. MongoDB stores Better Auth users and sessions.
 
 ## Agent resources and workflow
 
@@ -26,7 +26,7 @@ Renwio's typed tRPC client and Better Auth client own transport. Effector owns a
 
 ## Server
 
-Hono owns HTTP orchestration. tRPC validates shared input/output contracts and enforces authorization. Better Auth is the identity provider and owns credentials and sessions; application users live in `users`, linked by `betterAuthUserId`. Follow Renwio's Mongoose schema/DTO modules and `db.user` facade, with distinct identity/session/application-user request context. Use the shared MongoDB Atlas connection; no database container. Keep environment validation at startup and never expose secrets through client bundles, logs or error responses.
+Hono owns HTTP orchestration. tRPC validates shared input/output contracts and enforces authorization. Better Auth is the identity provider and owns credentials and sessions; application users live in `users`, linked by `betterAuthUserId`. Follow Renwio's Mongoose schema/DTO modules and `db.user` facade, with distinct identity/session/application-user request context. Use the shared MongoDB connection. Local development uses Compose MongoDB with a single-node replica set. Deployments use Atlas. Keep environment validation at startup and never expose secrets through client bundles, logs or error responses.
 
 ## Verification
 
