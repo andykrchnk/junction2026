@@ -1,11 +1,15 @@
-import { afterAll, beforeAll, expect, mock, test } from 'bun:test';
 import * as sdk from '@openai/agents';
+import { afterAll, beforeAll, expect, mock, test } from 'bun:test';
 import { Hono } from 'hono';
-import { PDFDocument } from 'pdf-lib';
-import type { TRPCContext } from '../src/shared/trpc';
-import { AnswerZod, BlueprintZod, type Drawing } from '@repo/types';
 import mongoose from 'mongoose';
-import { z } from 'zod';
+import { PDFDocument } from 'pdf-lib';
+import type { z } from 'zod';
+
+import type { AnswerZod } from '@repo/types';
+import { BlueprintZod, type Drawing } from '@repo/types';
+
+import type { TRPCContext } from '../src/shared/trpc';
+import type { drawingRouter } from '../src/trpc/routers/drawing.router';
 
 // Opt-in Atlas integration tests: only use a unique disposable database.
 const enabled = Boolean(process.env.MONGODB_URI && process.env.RUN_DRAWING_TESTS);
@@ -82,7 +86,7 @@ const drawingFixture = (): Drawing => ({
     ],
 });
 
-let caller: ReturnType<(typeof import('../src/features/drawings/router'))['drawingRouter']['createCaller']>;
+let caller: ReturnType<(typeof drawingRouter)['createCaller']>;
 let files: Hono<{ Variables: TRPCContext }>;
 let drawingId = '';
 beforeAll(async () => {
@@ -90,8 +94,8 @@ beforeAll(async () => {
     process.env.MONGODB_URI ??= 'mongodb://unused:27017';
     process.env.MONGODB_DB_NAME ??= 'unused';
     if (!enabled) return;
-    const { drawingRouter } = await import('../src/features/drawings/router');
-    const { drawingFiles } = await import('../src/features/drawings/files');
+    const { drawingRouter } = await import('../src/trpc/routers/drawing.router');
+    const { drawingFiles } = await import('../src/app/routes/drawing-files');
     const { DrawingModel } = await import('../src/db/drawing.schema');
     await DrawingModel.init();
     caller = drawingRouter.createCaller(context);
@@ -111,7 +115,7 @@ afterAll(async () => {
 });
 
 test('chat rehydrates history and receives blueprint inventory without image bytes', async () => {
-    const { answer } = await import('../src/features/drawings/agent');
+    const { answer } = await import('../src/services/chat/agent');
     response = answerOutput('6 + 4 = 10 m² of floor tiling.');
     expect((await answer(drawingFixture(), AbortSignal.timeout(1000))).text).toBe('6 + 4 = 10 m² of floor tiling.');
     expect(captured?.input).toBe('Total floor tiling?');
@@ -124,7 +128,7 @@ test('chat rehydrates history and receives blueprint inventory without image byt
 });
 
 test('blueprint inspection sends the canonical raster and validates context output', async () => {
-    const { inspectBlueprint } = await import('../src/features/drawings/blueprint-agent');
+    const { inspectBlueprint } = await import('../src/services/processing/blueprint-agent');
     const contextOutput = { summary: 'Synthetic plan', misc: blueprint.misc ?? [], limitations: [] };
     response = contextOutput;
     const bytes = Buffer.from('synthetic raster bytes');
@@ -135,7 +139,7 @@ test('blueprint inspection sends the canonical raster and validates context outp
 });
 
 test('chat rejects unknown blueprint and entity references', async () => {
-    const { answer } = await import('../src/features/drawings/agent');
+    const { answer } = await import('../src/services/chat/agent');
     response = { ...answerOutput('Answer'), references: [{ blueprintId: 'missing-sheet', entityId: null }] };
     await expect(answer(drawingFixture(), AbortSignal.timeout(1000))).rejects.toThrow('Unknown blueprint reference');
     response = { ...answerOutput('Answer'), references: [{ blueprintId: blueprint.id, entityId: 'missing-entity' }] };
@@ -145,7 +149,7 @@ test('chat rejects unknown blueprint and entity references', async () => {
 });
 
 test('chat requires a question only for clarification responses', async () => {
-    const { answer } = await import('../src/features/drawings/agent');
+    const { answer } = await import('../src/services/chat/agent');
     response = { ...answerOutput('Need dimensions'), status: 'needs_clarification' };
     await expect(answer(drawingFixture(), AbortSignal.timeout(1000))).rejects.toThrow('Invalid clarification response');
     response = { ...answerOutput('Answer'), clarificationQuestion: 'Which room?' };
@@ -156,7 +160,7 @@ test('chat requires a question only for clarification responses', async () => {
 });
 
 suite('auth, ownership and analysis gating are enforced on the server', async () => {
-    const { drawingRouter } = await import('../src/features/drawings/router');
+    const { drawingRouter } = await import('../src/trpc/routers/drawing.router');
     const anonymous = drawingRouter.createCaller({ authUser: null, session: null, user: null });
     await expect(anonymous.list()).rejects.toMatchObject({ code: 'UNAUTHORIZED' });
     const drawing = await caller.create();
@@ -212,7 +216,7 @@ suite('failed chat is durable, retries are idempotent, SDK history is restored',
     expect((await caller.ask({ id: drawingId, message })).messages).toHaveLength(1);
     expect(runMock.mock.calls.length).toBe(calls);
     // A fresh caller rehydrates the same MongoDB conversation after a process boundary.
-    const { drawingRouter } = await import('../src/features/drawings/router');
+    const { drawingRouter } = await import('../src/trpc/routers/drawing.router');
     const fresh = drawingRouter.createCaller(context);
     expect((await fresh.get({ id: drawingId })).messages).toEqual(answered.messages);
     response = answerOutput('Wall heights are missing; wall tiling cannot be determined.');

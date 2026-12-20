@@ -1,8 +1,8 @@
-import { app } from './hono';
-import { connection } from '../db/connection';
 import { db } from '../db';
+import { connection } from '../db/connection';
 import { Env } from '../shared/env';
-import { startDrawingWorker } from '../features/drawings/processing-jobs';
+import { startDrawingWorker } from '../workers/drawing.worker';
+import { app } from './hono';
 
 await Promise.all([db.user.UserModel.init(), db.drawing.DrawingModel.init()]);
 const worker = await startDrawingWorker();

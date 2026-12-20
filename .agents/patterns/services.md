@@ -1,8 +1,8 @@
 # Backend services
 
-Place domain operations in `apps/server/src/services/<domain>.service.ts`. Group related files in a domain directory when needed. Existing drawing modules remain in place until their migration.
+Place domain operations in `apps/server/src/services/<domain>.service.ts`. Group related files in a domain directory when needed. See the [drawing router](../../apps/server/src/trpc/routers/drawing.router.ts) and [drawing service](../../apps/server/src/services/drawings/drawing.service.ts).
 
-- Export a single named object such as `export const $$drawingService = { getDrawing } as const`. Keep implementation functions private.
+- Export a single named object such as `export const $$drawingService = { get } as const`. Keep implementation functions private.
 - Use one destructured object for operation inputs. Pass the caller identity, scope and cancellation signal explicitly when relevant. Keep tRPC context in the router.
 - Enforce ownership in persistence queries and preserve revision checks on writes. Use the existing database facade.
 - Keep worker registration and transport outside services. Compose services without circular imports or pass-through wrappers.
