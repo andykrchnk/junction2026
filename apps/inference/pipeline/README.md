@@ -7,6 +7,11 @@ decoded GeoJSON, normalized shape IDs and fixture-to-room distances in pixels.
 Null entries preserve indices for unusable polygons. The TypeScript server
 selects layout objects and applies the proximity threshold.
 
+The gateway starts in `service.py`. `routes.py` handles HTTP and backpressure,
+`schemas.py` validates inputs and worker responses, and `predictions.py` handles
+image normalization and coordinate checks. `decision_service.py` schedules MLX
+work on a single thread. Only `adapters/mlx_adapter.py` imports the MLX SDK.
+
 ## Local decisions
 
 `POST /v1/decisions` requires the same `X-API-Key`. Send a JSON object with

@@ -12,31 +12,48 @@ GATEWAY = ROOT / "gateway"
 MODEL = ROOT / "official" / Path(REPOSITORY).name
 
 
-def setup():
-    if platform.system() != "Darwin" or platform.machine() != "arm64":
-        raise SystemExit("Local decisions require Apple Silicon.")
-    MODEL.parent.mkdir(parents=True, exist_ok=True)
+def sync_gateway():
     python = GATEWAY / "bin/python"
     if not python.exists():
         subprocess.run(["uv", "venv", "--python", "3.12", GATEWAY], check=True)
     subprocess.run(
         [
-            "uv", "pip", "install", "--python", python,
-            "-r", APP.parent / "pipeline/requirements.txt",
-            "mlx-decision==1.4.0", "tokenizers==0.22.2",
+            "uv",
+            "pip",
+            "sync",
+            "--python",
+            python,
+            APP / "requirements-macos.lock",
         ],
         check=True,
     )
+
+
+def setup():
+    if platform.system() != "Darwin" or platform.machine() != "arm64":
+        raise SystemExit("Local decisions require Apple Silicon.")
+    MODEL.parent.mkdir(parents=True, exist_ok=True)
+    sync_gateway()
     if not MODEL.exists():
         subprocess.run(
             [
-                GATEWAY / "bin/mlx-decision", "download", REPOSITORY,
-                "--local-dir", MODEL, "--bits", "4", "--yes",
+                GATEWAY / "bin/mlx-decision",
+                "download",
+                REPOSITORY,
+                "--local-dir",
+                MODEL,
+                "--bits",
+                "4",
+                "--yes",
             ],
             check=True,
         )
     metadata = json.loads((MODEL / "mlx_decision.json").read_text())
-    if metadata["source"] != REPOSITORY or not metadata["vision"] or metadata["quantization"]["bits"] != 4:
+    if (
+        metadata["source"] != REPOSITORY
+        or not metadata["vision"]
+        or metadata["quantization"]["bits"] != 4
+    ):
         raise SystemExit(f"Unexpected MLX checkpoint. Move {MODEL} aside and rerun setup.")
 
 

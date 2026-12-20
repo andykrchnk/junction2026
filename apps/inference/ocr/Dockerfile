@@ -7,5 +7,5 @@ RUN pip install --no-cache-dir nvidia-cudnn-cu11==8.9.6.50 nvidia-cublas-cu11==1
 RUN python -c "from pathlib import Path; [(p.parent / (p.name.split('.so.')[0] + '.so')).symlink_to(p.name) for p in Path('/usr/local/lib/python3.10/site-packages/nvidia').rglob('*.so.*') if not (p.parent / (p.name.split('.so.')[0] + '.so')).exists()]"
 ENV LD_LIBRARY_PATH=/usr/local/lib/python3.10/site-packages/nvidia/cudnn/lib:/usr/local/lib/python3.10/site-packages/nvidia/cublas/lib:/usr/local/lib/python3.10/site-packages/nvidia/cuda_runtime/lib:/usr/local/lib/python3.10/site-packages/nvidia/curand/lib:/usr/local/lib/python3.10/site-packages/nvidia/cusolver/lib:/usr/local/lib/python3.10/site-packages/nvidia/cusparse/lib
 WORKDIR /app
-COPY cubicasa/service.py cubicasa/adapters.py ./
+COPY cubicasa/service.py cubicasa/adapters.py cubicasa/worker_routes.py cubicasa/worker_schemas.py cubicasa/prediction.py cubicasa/paddle_adapter.py ./
 CMD ["uvicorn", "service:app", "--host", "0.0.0.0", "--port", "8001", "--workers", "1"]

@@ -136,7 +136,9 @@ pixels. Configure a matching body-size limit at your proxy. Each request uses
 an isolated temporary directory, cleaned after JSON generation or ZIP delivery.
 The API omits Matplotlib visualizations to reduce response time and memory.
 
-Model implementations, checkpoint paths and preprocessing live in `adapters.py`.
+`service.py` loads one model per worker. `worker_routes.py` handles HTTP and
+`prediction.py` prepares images and collects output files. `adapters.py` selects
+the base CubiCasa model, CubiCasa Detail (`detail.py`) or OCR (`paddle_adapter.py`).
 The private worker accepts only its configured model. Applications call the
 gateway at `/v1/geometry` and `/v1/ocr`.
 Deployment uses [the production Compose stack](../compose.yaml); historical

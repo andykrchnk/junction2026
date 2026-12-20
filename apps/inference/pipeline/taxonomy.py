@@ -1,7 +1,6 @@
 """Read the authoritative pure-data definitions without importing torch."""
 
 import ast
-from enum import Enum
 from pathlib import Path
 
 SOURCE = Path(__file__).resolve().parent.parent / "cubicasa/model/segmentation_net.py"
@@ -19,12 +18,4 @@ for node in ast.parse(SOURCE.read_text()).body:
 ROOM_CLASSES = tuple(values["ROOM_CLASSES"])
 ICON_CLASSES = tuple(values["ICON_CLASSES"])
 if len(ROOM_CLASSES) != 12 or len(ICON_CLASSES) != 11:
-    raise RuntimeError(
-        "CubiCasa taxonomy changed: review the response contract before deploying"
-    )
-RoomClass = Enum(
-    "RoomClass", {f"C{i}": v for i, v in enumerate(ROOM_CLASSES)}, type=str
-)
-IconClass = Enum(
-    "IconClass", {f"C{i}": v for i, v in enumerate(ICON_CLASSES)}, type=str
-)
+    raise RuntimeError("CubiCasa taxonomy changed: review the response contract before deploying")

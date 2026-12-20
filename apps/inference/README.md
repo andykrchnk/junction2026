@@ -17,7 +17,20 @@ Setup installs separate Python 3.11 environments, downloads missing model files
 and verifies their SHA-256 digests. The CubiCasa checkpoint stays in
 `apps/inference/cubicasa/weights`. The environments, OCR weights and generated key
 stay under the ignored `.local/inference`.
-Run setup again after dependency changes. Stop the processes with Ctrl+C.
+Stop the processes with Ctrl+C.
+
+On Apple Silicon, startup syncs each dedicated environment to its own
+`requirements-macos.lock`. The optional decisions gateway uses Python 3.12.
+Other platforms and the GPU images use their own requirements.
+
+To update a lock, edit the runtime's direct requirements and run this from
+its directory on Apple Silicon. Use Python 3.12 for decisions. For the standard
+gateway, use `requirements.txt` as input. A change to that file also requires
+recompiling the decisions lock.
+
+```sh
+uv pip compile --python 3.11 --no-header --no-annotate --no-strip-extras requirements-local.txt -o requirements-macos.lock
+```
 
 The API listens on loopback port 8002. CubiCasa Detail uses MPS on Apple Silicon
 (port 8003). Use `INFERENCE_DEVICE=cpu pnpm dev:inference` to force CPU geometry.

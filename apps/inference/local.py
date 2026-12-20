@@ -7,7 +7,7 @@ import subprocess
 import sys
 import time
 
-from decisions.setup import GATEWAY, MODEL
+from decisions.setup import GATEWAY, MODEL, sync_gateway
 from setup_local import APP, LOCAL, python, setup
 
 
@@ -19,11 +19,16 @@ def serve():
     signal.signal(signal.SIGINT, stop)
     # Recheck dependencies and model digests even after an interrupted setup.
     setup()
+    decisions = (GATEWAY / "bin/python").is_file() and MODEL.is_dir()
+    if decisions:
+        try:
+            sync_gateway()
+        except subprocess.CalledProcessError:
+            print("MLX environment sync failed. Starting without local decisions.", file=sys.stderr)
+            decisions = False
     key_file = LOCAL / "local.env"
     if not key_file.exists():
-        with open(
-            key_file, "x", opener=lambda path, flags: os.open(path, flags, 0o600)
-        ) as file:
+        with open(key_file, "x", opener=lambda path, flags: os.open(path, flags, 0o600)) as file:
             file.write(f"INFERENCE_API_KEY={secrets.token_hex(32)}\n")
             file.write("INFERENCE_BASE_URL=http://127.0.0.1:8002\n")
     config = dict(line.split("=", 1) for line in key_file.read_text().splitlines())
@@ -74,7 +79,6 @@ def serve():
             OMP_NUM_THREADS="1",
             PADDLEOCR_WEIGHTS=str(LOCAL / "models"),
         )
-        decisions = (GATEWAY / "bin/python").is_file() and (GATEWAY / "bin/uvicorn").is_file() and MODEL.is_dir()
         start(
             "pipeline",
             8002,

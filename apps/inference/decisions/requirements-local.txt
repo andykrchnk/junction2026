@@ -1,0 +1,3 @@
+-r ../pipeline/requirements.txt
+mlx-decision==1.4.0
+tokenizers==0.22.2

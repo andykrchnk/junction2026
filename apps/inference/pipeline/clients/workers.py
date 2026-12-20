@@ -12,9 +12,7 @@ class WorkerFailure(Exception):
 
 def predict_raw(url, key, image, model):
     try:
-        with httpx.Client(
-            timeout=httpx.Timeout(180, connect=10), follow_redirects=False
-        ) as client:
+        with httpx.Client(timeout=httpx.Timeout(180, connect=10), follow_redirects=False) as client:
             response = client.post(
                 url.rstrip("/") + "/v1/predictions",
                 params={"model": model, "response_format": "json"},
@@ -41,3 +39,13 @@ def predict_raw(url, key, image, model):
             "Worker failed model=%s error_type=%s", model, type(exc).__name__
         )
         raise WorkerFailure("Worker unavailable or response invalid") from exc
+
+
+async def check_workers(settings):
+    try:
+        async with httpx.AsyncClient(timeout=5) as client:
+            for url in (settings.geometry_url, settings.ocr_url):
+                response = await client.get(url + "/health/ready")
+                response.raise_for_status()
+    except httpx.HTTPError as error:
+        raise WorkerFailure("A required model worker is unavailable", 503) from error
