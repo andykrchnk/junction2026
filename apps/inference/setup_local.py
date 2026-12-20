@@ -1,6 +1,7 @@
 """Install isolated model runtimes and verify local checkpoints before loading them."""
 
 import hashlib
+import platform
 import shutil
 import subprocess
 import tarfile
@@ -34,34 +35,24 @@ OCR = {
 def verify(path, expected):
     with path.open("rb") as file:
         if hashlib.file_digest(file, "sha256").hexdigest() != expected:
-            raise SystemExit(
-                f"Invalid checksum for {path}. Remove the file and retry setup."
-            )
+            raise SystemExit(f"Invalid checksum for {path}. Remove the file and retry setup.")
 
 
-def install(name, requirements, *extra):
+def install(name):
     if not python(name).exists():
         subprocess.run(["uv", "venv", "--python", "3.11", LOCAL / name], check=True)
-    subprocess.run(
-        [
-            "uv",
-            "pip",
-            "install",
-            "--python",
-            python(name),
-            "-r",
-            APP / name / requirements,
-            *extra,
-        ],
-        check=True,
-    )
+    if platform.system() == "Darwin" and platform.machine() == "arm64":
+        command = ["sync", APP / name / "requirements-macos.lock"]
+    else:
+        requirements = "requirements.txt" if name == "api" else "requirements-local.txt"
+        command = ["install", "-r", APP / name / requirements]
+    subprocess.run(["uv", "pip", *command, "--python", python(name)], check=True)
 
 
 def install_models():
     LOCAL.mkdir(parents=True, exist_ok=True)
-    install("cubicasa", "requirements-service.txt", "torch==2.5.1")
-    install("pipeline", "requirements.txt")
-    install("ocr", "requirements-local.txt")
+    for name in ("cubicasa", "api", "ocr"):
+        install(name)
     checkpoint = APP / "cubicasa/weights/cubicasa5k.pkl"
     checksum = "dd20b4e1bf1d670f2125107b079df06958b1ccd36e49a464ab739aeb00b8e7a2"
     if not checkpoint.exists():
@@ -116,10 +107,10 @@ def install_models():
                     "inference.pdmodel",
                     "inference.pdiparams",
                 }:
-                    with (
-                        tar.extractfile(member) as src,
-                        (target / Path(member.name).name).open("wb") as dest,
-                    ):
+                    src = tar.extractfile(member)
+                    if src is None:
+                        raise SystemExit(f"Missing file in OCR archive: {member.name}")
+                    with src, (target / Path(member.name).name).open("wb") as dest:
                         shutil.copyfileobj(src, dest)
 
 

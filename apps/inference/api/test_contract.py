@@ -1,16 +1,15 @@
 """Authenticated gateway contracts with only worker HTTP calls mocked."""
 
-from contextlib import ExitStack
 import io
 import os
 import unittest
+from contextlib import ExitStack
 from unittest.mock import patch
 
 import httpx
 from fastapi.testclient import TestClient
+from main import application
 from PIL import Image
-
-from service import application
 
 
 class Contract(unittest.TestCase):
@@ -20,7 +19,9 @@ class Contract(unittest.TestCase):
         key = "x" * 32
         stack.enter_context(patch.dict(os.environ, {"INFERENCE_API_KEY": key}, clear=True))
         self.client = stack.enter_context(TestClient(application, headers={"X-API-Key": key}))
-        self.post = stack.enter_context(patch("clients.workers.httpx.Client")).return_value.__enter__.return_value.post
+        self.post = stack.enter_context(
+            patch("adapters.workers.httpx.Client")
+        ).return_value.__enter__.return_value.post
         png = io.BytesIO()
         Image.new("RGB", (100, 100)).save(png, "PNG")
         self.files = {"image": ("plan.png", png.getvalue(), "image/png")}
@@ -52,13 +53,23 @@ class Contract(unittest.TestCase):
 
     def test_geometry_preserves_raw_rows_holes_and_review_candidates(self):
         room = {
-            "model_label": "Bedroom", "confidence": 0.7, "bbox": [0, 0, 20, 20],
+            "model_label": "Bedroom",
+            "confidence": 0.7,
+            "bbox": [0, 0, 20, 20],
             "geometry_wkt": "POLYGON ((0 0,20 0,20 20,0 20,0 0),(5 5,5 8,8 8,8 5,5 5))",
             "class_scores": {"Bedroom": 0.7},
         }
-        door = {"class": "Door", "confidence": 0.6, "bbox": [22, 5, 24, 10], "requires_verification": True}
+        door = {
+            "class": "Door",
+            "confidence": 0.6,
+            "bbox": [22, 5, 24, 10],
+            "requires_verification": True,
+        }
         response = self.predict(
-            "geometry", room_instances=[room, room], icon_detections=[], review_icon_detections=[door]
+            "geometry",
+            room_instances=[room, room],
+            icon_detections=[],
+            review_icon_detections=[door],
         )
         self.assertEqual(response.status_code, 200)
         result = response.json()
@@ -73,7 +84,9 @@ class Contract(unittest.TestCase):
     def test_invalid_geometry_keeps_source_indices(self):
         row = {"class": "Sink", "confidence": 0.7, "bbox": [-1, 0, 4, 4]}
         result = self.predict(
-            "geometry", room_instances=[], icon_detections=[row, dict(row, bbox=[1, 1, 2, 2])],
+            "geometry",
+            room_instances=[],
+            icon_detections=[row, dict(row, bbox=[1, 1, 2, 2])],
             review_icon_detections=[],
         ).json()
         self.assertIsNone(result["fixtures"][0])
@@ -99,7 +112,9 @@ class Contract(unittest.TestCase):
         ):
             self.assertEqual(self.predict("ocr", ocr=[], **fields).status_code, 502)
         row = {"class": "Invented", "bbox": [0, 0, 2, 2], "confidence": 0.7}
-        response = self.predict("geometry", room_instances=[], icon_detections=[row], review_icon_detections=[])
+        response = self.predict(
+            "geometry", room_instances=[], icon_detections=[row], review_icon_detections=[]
+        )
         self.assertEqual(response.status_code, 502)
 
     def test_busy_worker_reports_backpressure(self):

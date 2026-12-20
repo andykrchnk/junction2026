@@ -143,33 +143,23 @@
         "apps/inference/cubicasa/utils/official_postprocessing.py": "172ec673582013c34e86ddacbd6f148fd16425a3d9ab4ad37a228dc51e67a846",
         "apps/inference/cubicasa/utils/postprocessor.py": "07d01e635a4e432ab887c8eb4080fd9aea4755b7df734de2c438adb3991435e9",
         "apps/inference/cubicasa/utils/room_instances.py": "853e5452615403b95011ddf0626ecbe92cc541e90e5b0ecb27a4e0541307010e",
-        "apps/inference/cubicasa/utils/visualization.py": "b72b30864afbc86afe685bbe2f0759aed2f414a55a0b407368126476833972ec",
-        "apps/inference/pipeline/schemas.py": "a32c046f0d2e1c05a70d5390ea2bf2d934f7f5211e1e94c0f3680118161177e7",
-        "apps/inference/pipeline/spatial.py": "ec13126c9161e76b90ebfad0593058221d585f2f24f0e65e8625c0df2193727c",
-        "apps/inference/setup_local.py": "e9ff2d03ddef84609ab26e52615959e0b1b1f42fff5fa9687b8d4db3e222e325"
+        "apps/inference/cubicasa/utils/visualization.py": "b72b30864afbc86afe685bbe2f0759aed2f414a55a0b407368126476833972ec"
     },
     "ruff": {
-        "apps/inference/cubicasa/adapters.py": "dcc7cdc7ca7dfbe080a717db3d65b9f3213a9b5f10511e95730efd5d5f581800",
         "apps/inference/cubicasa/detail.py": "a0e545e34abb37b18bb0c37253efac7d32e13af0c0d563853d889cd4044eb164",
         "apps/inference/cubicasa/inference.py": "98b4906996618cf89b5d1be9f4b03d5597f59489b2f205af595abd1dd8ea7d48",
         "apps/inference/cubicasa/model/__init__.py": "c778f85ffcd72f9a06345dc94a45a0a848b5ec6362beb0782954285c5faeaea8",
-        "apps/inference/cubicasa/service.py": "1fac736fd629ddcc38a5f775d40e0fc3e2fee7a1dbf496dccc0bfe3078f48acf",
         "apps/inference/cubicasa/utils/__init__.py": "68f7a4536ada36ce4413ed0756bb6c9d9ea62ca620ca584a8b82ecd1d98910b4",
         "apps/inference/cubicasa/utils/geometry_cleanup.py": "d0c1986faaee8cfb6cbecc04e61dc99b424461a546cb98c99bc8bb8159420d53",
         "apps/inference/cubicasa/utils/official_postprocessing.py": "172ec673582013c34e86ddacbd6f148fd16425a3d9ab4ad37a228dc51e67a846",
         "apps/inference/cubicasa/utils/postprocessor.py": "07d01e635a4e432ab887c8eb4080fd9aea4755b7df734de2c438adb3991435e9",
-        "apps/inference/cubicasa/utils/visualization.py": "b72b30864afbc86afe685bbe2f0759aed2f414a55a0b407368126476833972ec",
-        "apps/inference/pipeline/schemas.py": "a32c046f0d2e1c05a70d5390ea2bf2d934f7f5211e1e94c0f3680118161177e7",
-        "apps/inference/pipeline/service.py": "ac8ba69cc3e0dcb8c9e6f9f3d971efd5518d351eb6337a6018228eed0a05a966",
-        "apps/inference/pipeline/test_contract.py": "79d119eaa73cb2de39fb6ccc76a8f8f9f258e9cdd8fcd52117a80f5a756779ee"
+        "apps/inference/cubicasa/utils/visualization.py": "b72b30864afbc86afe685bbe2f0759aed2f414a55a0b407368126476833972ec"
     },
     "ruffFormat": {
-        "apps/inference/cubicasa/adapters.py": "dcc7cdc7ca7dfbe080a717db3d65b9f3213a9b5f10511e95730efd5d5f581800",
         "apps/inference/cubicasa/detail.py": "a0e545e34abb37b18bb0c37253efac7d32e13af0c0d563853d889cd4044eb164",
         "apps/inference/cubicasa/download_weights.py": "0228784d820882a1eda01151a97aa9d82d075f20ca39f790e795794e3d12b7b6",
         "apps/inference/cubicasa/inference.py": "98b4906996618cf89b5d1be9f4b03d5597f59489b2f205af595abd1dd8ea7d48",
         "apps/inference/cubicasa/model/segmentation_net.py": "fded180fa328219961aad61c30bd73c285d52bc55b93e81039f733d581107b5d",
-        "apps/inference/cubicasa/service.py": "1fac736fd629ddcc38a5f775d40e0fc3e2fee7a1dbf496dccc0bfe3078f48acf",
         "apps/inference/cubicasa/utils/__init__.py": "68f7a4536ada36ce4413ed0756bb6c9d9ea62ca620ca584a8b82ecd1d98910b4",
         "apps/inference/cubicasa/utils/door_contrast.py": "7f2b3083fbdac8458b060d9113c56cfe79a371f8ca841e24161aa1a4cf6d0925",
         "apps/inference/cubicasa/utils/geometry_cleanup.py": "d0c1986faaee8cfb6cbecc04e61dc99b424461a546cb98c99bc8bb8159420d53",
@@ -177,16 +167,6 @@
         "apps/inference/cubicasa/utils/official_postprocessing.py": "172ec673582013c34e86ddacbd6f148fd16425a3d9ab4ad37a228dc51e67a846",
         "apps/inference/cubicasa/utils/postprocessor.py": "07d01e635a4e432ab887c8eb4080fd9aea4755b7df734de2c438adb3991435e9",
         "apps/inference/cubicasa/utils/room_instances.py": "853e5452615403b95011ddf0626ecbe92cc541e90e5b0ecb27a4e0541307010e",
-        "apps/inference/cubicasa/utils/visualization.py": "b72b30864afbc86afe685bbe2f0759aed2f414a55a0b407368126476833972ec",
-        "apps/inference/decisions/setup.py": "dc718c17031af45c72115f4be255b1f1d4f3ec16c14dea235ae1f696bf43615a",
-        "apps/inference/local.py": "46d02b49643f7c3afaf67972ecf931201578a95f6d0f588497a13f9af31835fa",
-        "apps/inference/pipeline/clients/decisions.py": "2097a7d1252355674771438f60823f0bbcc997fdd2f3cab3f0620c2840c6b6cf",
-        "apps/inference/pipeline/clients/workers.py": "5895b71d4b36cf57a3dd018a27ae979cb4c2301c01a6ff5ce64b84ce2b88ae77",
-        "apps/inference/pipeline/config.py": "52fb33b0336b85439da90305e5e3ee22c1351011a2a8befdd465b32d94a2a1b3",
-        "apps/inference/pipeline/service.py": "ac8ba69cc3e0dcb8c9e6f9f3d971efd5518d351eb6337a6018228eed0a05a966",
-        "apps/inference/pipeline/spatial.py": "ec13126c9161e76b90ebfad0593058221d585f2f24f0e65e8625c0df2193727c",
-        "apps/inference/pipeline/taxonomy.py": "e0c271c584c2c149665d8083af28dafab59f9cef1cd6ab0eed32de18c7d28506",
-        "apps/inference/pipeline/test_contract.py": "79d119eaa73cb2de39fb6ccc76a8f8f9f258e9cdd8fcd52117a80f5a756779ee",
-        "apps/inference/setup_local.py": "e9ff2d03ddef84609ab26e52615959e0b1b1f42fff5fa9687b8d4db3e222e325"
+        "apps/inference/cubicasa/utils/visualization.py": "b72b30864afbc86afe685bbe2f0759aed2f414a55a0b407368126476833972ec"
     }
 }

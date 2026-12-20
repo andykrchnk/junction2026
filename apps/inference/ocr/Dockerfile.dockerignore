@@ -4,3 +4,7 @@
 !cubicasa
 !cubicasa/service.py
 !cubicasa/adapters.py
+!cubicasa/worker_routes.py
+!cubicasa/worker_schemas.py
+!cubicasa/prediction.py
+!cubicasa/paddle_adapter.py

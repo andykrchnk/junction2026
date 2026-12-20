@@ -10,3 +10,7 @@
 !adapters.py
 !grounding_adapter.py
 !detail.py
+!worker_routes.py
+!worker_schemas.py
+!prediction.py
+!paddle_adapter.py

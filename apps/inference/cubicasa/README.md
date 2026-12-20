@@ -136,9 +136,11 @@ pixels. Configure a matching body-size limit at your proxy. Each request uses
 an isolated temporary directory, cleaned after JSON generation or ZIP delivery.
 The API omits Matplotlib visualizations to reduce response time and memory.
 
-Model implementations, checkpoint paths and preprocessing live in `adapters.py`.
+`service.py` loads one model per worker. `worker_routes.py` handles HTTP and
+`prediction.py` prepares images and collects output files. `adapters.py` selects
+the base CubiCasa model, CubiCasa Detail (`detail.py`) or OCR (`paddle_adapter.py`).
 The private worker accepts only its configured model. Applications call the
-gateway at `/v1/geometry` and `/v1/ocr`.
+API at `/v1/geometry` and `/v1/ocr`.
 Deployment uses [the production Compose stack](../compose.yaml); historical
 experiments are archived in `experiments/floorplans` at the repository root.
 
@@ -300,7 +302,7 @@ worker's capacity rather than holding a local inference slot.
 
 When all slots are occupied, the worker immediately returns HTTP 503 with
 `Retry-After: 5`. It does not keep a hidden queue behind an inference lock.
-The pipeline preserves this response so the backend's existing retry/job policy
+The API preserves this response so the backend's existing retry/job policy
 can reschedule the page. Requests that actually exceed the worker HTTP deadline
 return 504, not a generic 502. The 180-second deadline is unchanged.
 A timed-out caller does not forcibly terminate native inference; its slot stays
