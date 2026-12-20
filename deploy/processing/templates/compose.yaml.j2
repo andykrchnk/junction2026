@@ -4,7 +4,7 @@ services:
         image: junction-pipeline:{{ release_sha }}
         build:
             context: {{ release_dir }}/packages/processing
-            dockerfile: pipeline/Dockerfile
+            dockerfile: api/Dockerfile
         ports: ["127.0.0.1:8002:8002"]
         env_file: {{ assets_root }}/.local/gpu-comparison/service.env
         environment:

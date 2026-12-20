@@ -4,7 +4,7 @@ services:
         image: junction-pipeline:production
         build:
             context: ./apps/inference
-            dockerfile: pipeline/Dockerfile
+            dockerfile: api/Dockerfile
         ports: ['127.0.0.1:8002:8002']
         env_file: ./.local/gpu-comparison/service.env
         environment:

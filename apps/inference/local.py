@@ -39,7 +39,7 @@ def serve():
     children = []
 
     def start(name, port, interpreter=None, **settings):
-        worker = name != "pipeline"
+        worker = name != "api"
         children.append(
             subprocess.Popen(
                 [
@@ -52,7 +52,7 @@ def serve():
                     "--port",
                     str(port),
                 ],
-                cwd=APP / ("cubicasa" if worker else "pipeline"),
+                cwd=APP / ("cubicasa" if worker else "api"),
                 env={
                     **os.environ,
                     "INFERENCE_API_KEY": config["INFERENCE_API_KEY"],
@@ -80,7 +80,7 @@ def serve():
             PADDLEOCR_WEIGHTS=str(LOCAL / "models"),
         )
         start(
-            "pipeline",
+            "api",
             8002,
             interpreter=GATEWAY / "bin/python" if decisions else None,
             DECISION_MODEL_PATH=str(MODEL) if decisions else "",

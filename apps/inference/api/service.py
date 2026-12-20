@@ -1,4 +1,4 @@
-"""Authenticated gateway and process-scoped inference resources."""
+"""Authenticated inference API and process-scoped inference resources."""
 
 import asyncio
 import hmac

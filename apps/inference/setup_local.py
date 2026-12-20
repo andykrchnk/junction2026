@@ -44,14 +44,14 @@ def install(name):
     if platform.system() == "Darwin" and platform.machine() == "arm64":
         command = ["sync", APP / name / "requirements-macos.lock"]
     else:
-        requirements = "requirements.txt" if name == "pipeline" else "requirements-local.txt"
+        requirements = "requirements.txt" if name == "api" else "requirements-local.txt"
         command = ["install", "-r", APP / name / requirements]
     subprocess.run(["uv", "pip", *command, "--python", python(name)], check=True)
 
 
 def install_models():
     LOCAL.mkdir(parents=True, exist_ok=True)
-    for name in ("cubicasa", "pipeline", "ocr"):
+    for name in ("cubicasa", "api", "ocr"):
         install(name)
     checkpoint = APP / "cubicasa/weights/cubicasa5k.pkl"
     checksum = "dd20b4e1bf1d670f2125107b079df06958b1ccd36e49a464ab739aeb00b8e7a2"

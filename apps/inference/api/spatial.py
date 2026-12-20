@@ -24,7 +24,11 @@ def polygon(row, image):
 
 
 def decode_polygons(worker):
-    if worker.room_instances is None or worker.icon_detections is None or worker.review_icon_detections is None:
+    if (
+        worker.room_instances is None
+        or worker.icon_detections is None
+        or worker.review_icon_detections is None
+    ):
         raise ValueError("Missing geometry predictions")
     if any(not row.geometry_wkt or row.model_label is None for row in worker.room_instances):
         raise ValueError("Missing room polygon")
@@ -37,22 +41,20 @@ def decode_polygons(worker):
     keys = {}
 
     def decoded(geom):
-        if geom is None:
-            return None
         key = keys.setdefault(geom.normalize().wkb, len(keys))
         return {"geometry": mapping(geom), "shape_id": key}
 
     return {
-        "rooms": [decoded(room) for room in rooms],
+        "rooms": [decoded(room) if room is not None else None for room in rooms],
         "fixtures": [
             {
                 **decoded(fixture),
                 "room_distances": [
-                    fixture.distance(room) if room is not None else None
-                    for room in rooms
+                    fixture.distance(room) if room is not None else None for room in rooms
                 ],
             }
-            if fixture is not None else None
+            if fixture is not None
+            else None
             for fixture in fixtures
         ],
     }

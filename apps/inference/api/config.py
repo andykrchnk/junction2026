@@ -18,9 +18,7 @@ class Settings:
         try:
             concurrency = int(os.environ.get("PIPELINE_CONCURRENCY", "15"))
         except ValueError:
-            raise RuntimeError(
-                "PIPELINE_CONCURRENCY must be an integer from 1 to 32"
-            ) from None
+            raise RuntimeError("PIPELINE_CONCURRENCY must be an integer from 1 to 32") from None
         if not 1 <= concurrency <= 32:
             raise RuntimeError("PIPELINE_CONCURRENCY must be an integer from 1 to 32")
         return cls(

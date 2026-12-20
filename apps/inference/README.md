@@ -1,7 +1,7 @@
 # Floor-plan processing
 
 The TypeScript server calls `POST /v1/geometry`, `POST /v1/ocr` and the optional
-`POST /v1/decisions` through one authenticated gateway. The gateway decodes
+`POST /v1/decisions` through one authenticated API. The API decodes
 model geometry and returns original worker predictions.
 
 ## Local inference on Apple Silicon
@@ -20,12 +20,12 @@ stay under the ignored `.local/inference`.
 Stop the processes with Ctrl+C.
 
 On Apple Silicon, startup syncs each dedicated environment to its own
-`requirements-macos.lock`. The optional decisions gateway uses Python 3.12.
+`requirements-macos.lock`. The optional decisions API uses Python 3.12.
 Other platforms and the GPU images use their own requirements.
 
 To update a lock, edit the runtime's direct requirements and run this from
 its directory on Apple Silicon. Use Python 3.12 for decisions. For the standard
-gateway, use `requirements.txt` as input. A change to that file also requires
+API, use `requirements.txt` as input. A change to that file also requires
 recompiling the decisions lock.
 
 ```sh
@@ -58,16 +58,16 @@ OpenAI for subsequent analysis and chat when configured.
 
 On Apple Silicon, run `pnpm setup:decisions` once and restart `pnpm dev`.
 Setup installs [MLX Decision](https://github.com/armbues/mlx-decision) in an
-isolated Python 3.12 gateway environment. Its Hugging Face downloader fetches the
+isolated Python 3.12 API environment. Its Hugging Face downloader fetches the
 [official Perplexity checkpoint](https://huggingface.co/perplexity-ai/pplx-decider-flash-v1.2)
 one shard at a time and converts it to 4-bit MLX locally. Allow about 9 GB
 of downloads and 3 GB for the finished model, plus temporary storage for a shard.
 Subsequent runs reuse the converted model.
 
-The local gateway loads MLX Decision as a Python library in offline mode.
+The local API loads MLX Decision as a Python library in offline mode.
 `POST /v1/decisions` uses the same port (8002) and `X-API-Key` as geometry
 and OCR. If the optional model cannot load, only decisions are unavailable.
-See the [gateway contract](pipeline/README.md) for request details.
+See the [API contract](api/README.md) for request details.
 
 ## GPU deployment
 
@@ -83,7 +83,7 @@ docker compose --project-directory "$PWD" -f apps/inference/compose.yaml build c
 docker compose --project-directory "$PWD" -f apps/inference/compose.yaml up -d
 ```
 
-The gateway binds to loopback port 8002. CubiCasa Detail and PaddleOCR are
+The API binds to loopback port 8002. CubiCasa Detail and PaddleOCR are
 private workers. The deployment mounts model weights and reads the API key
 from the private service environment file.
 
@@ -92,5 +92,5 @@ libraries. Historical experiment source is archived under `experiments/floorplan
 its archive note identifies the Git revision for reproducing the original stack.
 Private datasets, weights, checkpoints, reports and benchmark outputs are retained.
 
-See [pipeline behavior and contract](pipeline/README.md) and
+See [API behavior and contract](api/README.md) and
 [release deployment](../../deploy/processing/README.md).

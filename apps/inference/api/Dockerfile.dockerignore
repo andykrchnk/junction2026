@@ -1,6 +1,6 @@
 **
-!pipeline
-!pipeline/**
+!api
+!api/**
 !cubicasa
 !cubicasa/model
 !cubicasa/model/segmentation_net.py
