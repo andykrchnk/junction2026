@@ -94,7 +94,7 @@ async function deleteEntity({ input, ownerId }: { input: DeleteEntity; ownerId: 
     return db.drawing.DrawingDto(doc);
 }
 
-async function updateEntityClass({ input, ownerId, review }: { input: UpdateEntityClass; ownerId: string; review?: LayoutRoom['lastReview'] }) {
+async function updateEntityClass({ input, ownerId, review }: { input: UpdateEntityClass; ownerId: string; review?: NonNullable<LayoutRoom['lastReview']> }) {
     const drawing = await $$drawingService.get({ id: input.id, ownerId });
     const blueprint = drawing.blueprints.find((item) => item.id === input.blueprintId);
     const layout = blueprint?.layout;
@@ -129,9 +129,8 @@ async function updateEntityClass({ input, ownerId, review }: { input: UpdateEnti
         revision: crypto.randomUUID(),
         rooms: layout.rooms.map((entity) => ({
             ...entity,
-            ...(input.kind === 'room' && entity.id === input.entityId
-                ? { class: review?.action === 'reject' ? entity.class : input.class, lastReview: review ?? entity.lastReview }
-                : {}),
+            ...(input.kind === 'room' && entity.id === input.entityId && review?.action !== 'reject' ? { class: input.class } : {}),
+            ...(input.kind === 'room' && entity.id === input.entityId && review ? { lastReview: review } : {}),
             enrichment: reconcileEnrichment(entity.enrichment),
         })),
         fixtures: layout.fixtures.map((entity) => ({

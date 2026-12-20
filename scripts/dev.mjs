@@ -6,7 +6,7 @@ import { createServer } from 'node:net';
 import { setTimeout as delay } from 'node:timers/promises';
 import { parseEnv } from 'node:util';
 
-import { local, origins } from '../packages/config/origins.ts';
+import { local, localMongoUri, origins } from '../packages/config/origins.ts';
 
 const children = new Set();
 const shutdown = new AbortController();
@@ -90,7 +90,7 @@ async function run() {
         PORT: String(local.api),
         BETTER_AUTH_SECRET: readFileSync(secret, 'utf8').trim(),
         ALLOW_SIGNUP: 'true',
-        MONGODB_URI: 'mongodb://127.0.0.1:27018/?replicaSet=junction&directConnection=true',
+        MONGODB_URI: localMongoUri,
         MONGODB_DB_NAME: 'junction_dev',
         INFERENCE_API_KEY,
         DRAWING_PROCESSING_CONCURRENCY: '1',

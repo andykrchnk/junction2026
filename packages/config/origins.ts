@@ -15,4 +15,5 @@ export const origins = {
     },
 } as const satisfies Record<Environment, { APP_URL: string; API_URL: string; INFERENCE_URL: string } | null>;
 
+export const localMongoUri = `mongodb://${local.host}:27018/?replicaSet=junction&directConnection=true`;
 export { local };
