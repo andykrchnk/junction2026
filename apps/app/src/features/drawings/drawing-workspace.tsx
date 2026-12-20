@@ -1,19 +1,21 @@
-import { createCanvasModel } from './canvas/model';
-import { BlueprintLayersPanel } from './blueprint-layers-panel';
-import { createCommentsModel } from './canvas/comments-model';
-import { SessionChatPanel } from './session-chat-panel';
-import { MAX_FILE_BYTES, type Drawing } from '@repo/types';
-import { useDropzone } from 'react-dropzone';
-import { useHotkeys } from 'react-hotkeys-hook';
-import { lazy, Suspense, useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useUnit } from 'effector-react';
-import { FileText, Upload } from '@repo/design-system/lib/icons-remix';
-import { $$drawings } from './model';
+import { lazy, Suspense, useEffect, useState } from 'react';
+import { useDropzone } from 'react-dropzone';
+import { useHotkeys } from 'react-hotkeys-hook';
+
 import { Button } from '@repo/design-system/components/ui/button';
+import { FileText, Upload } from '@repo/design-system/lib/icons-remix';
+import { type Drawing, MAX_FILE_BYTES } from '@repo/types';
 import { $$user } from '@/entities/user/model';
 import { trpc } from '@/shared/trpc';
+
+import { BlueprintLayersPanel } from './blueprint-layers-panel';
+import { createCommentsModel } from './canvas/comments-model';
+import { createCanvasModel } from './canvas/model';
+import { $$drawings } from './model';
 import { ObjectContextMenu } from './object-context-menu';
+import { SessionChatPanel } from './session-chat-panel';
 
 const BlueprintCanvas = lazy(() => import('./blueprint-canvas'));
 export function WorkspacePanels({ id, userId, previewDrawing }: Readonly<{ id: string; userId: string; previewDrawing?: Drawing }>) {
@@ -37,7 +39,7 @@ export function WorkspacePanels({ id, userId, previewDrawing }: Readonly<{ id: s
                 ? 1000
                 : false,
     });
-    const [canvasModel] = useState(() => createCanvasModel(id, `junction:canvas:${userId}:${id}`));
+    const [canvasModel] = useState(() => createCanvasModel(id, userId));
     const [commentsModel] = useState(() => createCommentsModel(id));
     const [chatCollapsed, setChatCollapsed] = useState<boolean>(false);
     const [layersCollapsed, setLayersCollapsed] = useState<boolean>(false);
@@ -91,7 +93,7 @@ export function WorkspacePanels({ id, userId, previewDrawing }: Readonly<{ id: s
         );
     if (!drawing)
         return (
-            <p role="alert" className="p-6 text-sm text-destructive">
+            <p role="alert" className="text-destructive p-6 text-sm">
                 {error?.message ?? 'Drawing not found.'}
             </p>
         );
@@ -103,36 +105,36 @@ export function WorkspacePanels({ id, userId, previewDrawing }: Readonly<{ id: s
                 </p>
             }
         >
-            <BlueprintCanvas drawing={drawing} userId={userId} model={canvasModel} commentsModel={commentsModel} />
+            <BlueprintCanvas drawing={drawing} model={canvasModel} commentsModel={commentsModel} />
         </Suspense>
     );
     const uploadOverlay = !drawing.blueprints.length && (
         <div className="pointer-events-none flex h-full items-center justify-center p-8 text-center">
             {localUrl ? (
                 <div className="pointer-events-auto flex h-full w-full flex-col gap-3">
-                    <p className="text-xs text-muted-foreground">{localFile?.name} · Local preview, not analyzed</p>
+                    <p className="text-muted-foreground text-xs">{localFile?.name} · Local preview, not analyzed</p>
                     {localFile?.type === 'application/pdf' ? (
-                        <iframe title="Blueprint preview" src={localUrl} className="min-h-0 flex-1 w-full" />
+                        <iframe title="Blueprint preview" src={localUrl} className="min-h-0 w-full flex-1" />
                     ) : (
                         <img alt="Uploaded blueprint" src={localUrl} className="min-h-0 flex-1 object-contain" />
                     )}
                 </div>
             ) : (
-                <div className="pointer-events-auto w-full max-w-sm border bg-card p-8 text-card-foreground">
-                    <FileText size={48} className="mx-auto mb-6 text-muted-foreground" aria-hidden />
+                <div className="bg-card text-card-foreground pointer-events-auto w-full max-w-sm border p-8">
+                    <FileText size={48} className="text-muted-foreground mx-auto mb-6" aria-hidden />
                     <h2 className="text-xl font-medium">Upload your first blueprint</h2>
-                    <p className="mt-3 text-sm text-muted-foreground">Drop floor plans here, or choose multiple documents to get started.</p>
+                    <p className="text-muted-foreground mt-3 text-sm">Drop floor plans here, or choose multiple documents to get started.</p>
                     <Button className="mt-6" leadingIcon={Upload} loading={uploading} onClick={open}>
                         Upload documents
                     </Button>
-                    <p className="mt-4 text-xs text-muted-foreground">PDF, PNG or JPG · Up to 20 MB each · 10 pages per PDF</p>
+                    <p className="text-muted-foreground mt-4 text-xs">PDF, PNG or JPG · Up to 20 MB each · 10 pages per PDF</p>
                 </div>
             )}
         </div>
     );
     return (
         <div
-            className="relative isolate flex h-full min-h-0 flex-1 bg-muted/30"
+            className="bg-muted/30 relative isolate flex h-full min-h-0 flex-1"
             {...dropProps}
             onDropCapture={(event) => {
                 if (event.dataTransfer.types.includes('Files')) {
@@ -145,7 +147,7 @@ export function WorkspacePanels({ id, userId, previewDrawing }: Readonly<{ id: s
         >
             <input {...getInputProps({ 'aria-label': 'Upload documents' })} />
             {visibleError && (
-                <p role="alert" className="absolute bottom-4 left-1/2 z-30 max-w-md whitespace-pre-wrap border bg-card p-3 text-sm text-destructive">
+                <p role="alert" className="bg-card text-destructive absolute bottom-4 left-1/2 z-30 max-w-md border p-3 text-sm whitespace-pre-wrap">
                     {visibleError}
                 </p>
             )}
@@ -163,13 +165,7 @@ export function WorkspacePanels({ id, userId, previewDrawing }: Readonly<{ id: s
                     {canvas}
                 </section>
             </ObjectContextMenu>
-            <SessionChatPanel
-                commentsModel={commentsModel}
-                drawing={drawing}
-                previewDrawing={previewDrawing}
-                collapsed={chatCollapsed}
-                setCollapsed={setChatCollapsed}
-            />
+            <SessionChatPanel commentsModel={commentsModel} drawing={drawing} previewDrawing={previewDrawing} collapsed={chatCollapsed} setCollapsed={setChatCollapsed} />
             <div className="pointer-events-none relative z-10 min-h-0 min-w-0 flex-1">{uploadOverlay}</div>
             <BlueprintLayersPanel
                 drawing={drawing}
