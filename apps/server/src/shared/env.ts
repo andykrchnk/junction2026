@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { local } from '@repo/config';
+import { environments } from '@repo/config/public';
 
 const EnvZod = z.object({
     OPENAI_API_KEY: z.preprocess((value) => (value === '' ? undefined : value), z.string().min(1).optional()),
@@ -18,7 +19,7 @@ const EnvZod = z.object({
     DRAWING_ENTITY_CONCURRENCY: z.preprocess((value) => (value === '' ? undefined : value), z.coerce.number().int().min(1).max(12).default(6)),
     BETTER_AUTH_SECRET: z.string().min(32),
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
-    APP_ENV: z.enum(['local', 'remote']).optional(),
+    PIRTO_ENV: z.enum(environments).optional(),
     ALLOW_SIGNUP: z
         .enum(['true', 'false'])
         .default('true')

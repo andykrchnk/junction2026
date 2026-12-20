@@ -22,7 +22,7 @@ export default defineRailway(() => {
         build: appBuild,
         deploy: { ...restart, healthcheckPath: '/' },
         replicas: { [region]: 1 },
-        env: { PORT: '8080', VITE_TLDRAW_LICENSE_KEY: preserve() },
+        env: { PIRTO_ENV: 'prod', PORT: '8080', VITE_TLDRAW_LICENSE_KEY: preserve() },
     });
     const server = service('@repo/server', {
         source,
@@ -35,6 +35,7 @@ export default defineRailway(() => {
             INFERENCE_TIMEOUT_MS: preserve(),
             DRAWING_PROCESSING_CONCURRENCY: '15',
             DRAWING_OPENAI_CONCURRENCY: '18',
+            PIRTO_ENV: 'prod',
             NODE_ENV: 'production',
             PORT: '8080',
             BETTER_AUTH_SECRET: preserve(),

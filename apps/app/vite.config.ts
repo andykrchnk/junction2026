@@ -8,7 +8,7 @@ import { defineConfig } from 'vite';
 import { local } from '@repo/config';
 
 export default defineConfig({
-    mode: process.env.APP_ENV === 'remote' ? 'remote' : undefined,
+    define: { 'import.meta.env.PIRTO_ENV': JSON.stringify(process.env.PIRTO_ENV ?? null) },
     preview: { port: local.app },
     resolve: {
         dedupe: ['react', 'react-dom'],
@@ -20,7 +20,7 @@ export default defineConfig({
     ssr: { noExternal: ['@repo/design-system', 'motion', 'framer-motion', '@untitledui/icons', '@base-ui/react'] },
     plugins: [tailwindcss(), tanstackStart({ spa: { enabled: true } }), viteReact()],
     server: {
-        host: process.env.APP_ENV === 'remote' ? '0.0.0.0' : local.host,
+        host: local.host,
         port: local.app,
         strictPort: true,
         // Keep local credentials and inference artifacts outside Vite's workspace access.

@@ -85,7 +85,7 @@ async function run() {
     const secret = '.local/auth-secret';
     if (!existsSync(secret)) writeFileSync(secret, randomBytes(32).toString('hex'), { flag: 'wx', mode: 0o600 });
     start('bun', ['--env-file=../../.env', '--watch', 'src/app/index.ts'], 'apps/server', {
-        APP_ENV: 'local',
+        PIRTO_ENV: 'local',
         API_HOST: local.host,
         PORT: String(local.api),
         BETTER_AUTH_SECRET: readFileSync(secret, 'utf8').trim(),
@@ -96,7 +96,7 @@ async function run() {
         DRAWING_PROCESSING_CONCURRENCY: '1',
     });
     await waitFor(api + '/health', 45_000);
-    start('./node_modules/.bin/vite', [], 'apps/app', { APP_ENV: 'local' });
+    start('./node_modules/.bin/vite', [], 'apps/app', { PIRTO_ENV: 'local' });
     await waitFor(app, 60_000);
     console.log(`\nDashboard ${app}   API ${api}   Inference ${inference}\n`);
 }

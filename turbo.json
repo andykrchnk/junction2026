@@ -4,7 +4,7 @@
     "tasks": {
         "build": {
             "dependsOn": ["^build"],
-            "env": ["VITE_TLDRAW_LICENSE_KEY"],
+            "env": ["PIRTO_ENV", "VITE_TLDRAW_LICENSE_KEY"],
             "inputs": ["$TURBO_DEFAULT$", ".env*", "$TURBO_ROOT$/packages/config/**"],
             "outputs": ["dist/**", ".output/**"]
         },
@@ -18,7 +18,7 @@
         "dev": {
             "cache": false,
             "persistent": true,
-            "passThroughEnv": ["OPENAI_API_KEY", "MONGODB_URI", "MONGODB_DB_NAME", "BETTER_AUTH_SECRET", "APP_ENV", "INFERENCE_API_KEY", "PORT"]
+            "passThroughEnv": ["OPENAI_API_KEY", "MONGODB_URI", "MONGODB_DB_NAME", "BETTER_AUTH_SECRET", "PIRTO_ENV", "INFERENCE_API_KEY", "PORT"]
         }
     }
 }

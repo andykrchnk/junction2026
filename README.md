@@ -42,9 +42,11 @@ Open [the dashboard](http://127.0.0.1:3000) and register a local account. Use th
 
 Ctrl+C stops the native processes. Run `pnpm dev:down` to stop and remove the database container while preserving its volume. Run `pnpm dev` again to restart.
 
-### Remote services
+### Environments
 
-`pnpm dev:remote` retains the previous Turbo workflow. Copy `.env.example` to `.env` and `apps/app/.env.example` to `apps/app/.env` if missing. Configure Atlas access, `MONGODB_URI`, a dedicated `MONGODB_DB_NAME`, a random `BETTER_AUTH_SECRET` of at least 32 characters and the remote provider settings. The remote workflow defaults to `http://localhost:3000` and `http://localhost:3001`.
+`PIRTO_ENV` selects `local`, `dev` or `prod`. Set it at dashboard build time and server startup. `pnpm dev` selects `local`. Production builds and servers running with `NODE_ENV=production` default to `prod`.
+
+The `dev` profile is unconfigured. Selecting it fails during dashboard prerendering or server startup. Configure its [public API origin](packages/config/public.ts) and [dashboard and inference origins](packages/config/origins.ts) before deploying it. [Local ports](packages/config/local.json) are shared by Node, Vite, Bun and Python. Keep credentials in the environment.
 
 ### Authentication
 
@@ -52,7 +54,7 @@ Ctrl+C stops the native processes. Run `pnpm dev:down` to stop and remove the da
 
 Application profiles live in a separate `users` collection with independent IDs, a unique `betterAuthUserId` link, email and timestamps. Renwio-style schema/DTO modules are exposed through `db.user`; request context distinguishes identity, session and application user. Signup retains Better Auth's validation and rate limits, creates the application profile before returning success, and compensates by removing the identity if profile creation fails. Startup initializes the application user indexes. Mongoose and Better Auth share the same MongoDB client.
 
-[Application origins](packages/config/origins.ts) define the local, remote development and production profiles. [Local ports](packages/config/local.json) are shared by Node, Vite, Bun and the Python launcher. Keep secrets out of both files. The dashboard selects production at build time. The server uses production when `NODE_ENV=production`. The development commands select the matching profile automatically. Email verification and password-reset email delivery are outside this PoC.
+Email verification and password-reset email delivery are outside this PoC.
 
 ## Blueprint PoC
 
@@ -66,7 +68,7 @@ The Agents SDK session is reconstructed from saved MongoDB question/answer turns
 
 ## Drawing processing backend integration
 
-For remote inference, set the server-only `INFERENCE_API_KEY` to the service's ASCII key of at least 32 characters. Local development supplies its own key. `INFERENCE_TIMEOUT_MS` defaults to 240000 and accepts 5000–240000. Without an inference key, detection reports `not_configured` and new OpenAI analyses wait for configuration. Chat remains available for already analyzed sessions.
+For production inference, set the server-only `INFERENCE_API_KEY` to the service's ASCII key of at least 32 characters. Local development supplies its own key. `INFERENCE_TIMEOUT_MS` defaults to 240000 and accepts 5000–240000. Without an inference key, detection reports `not_configured` and new OpenAI analyses wait for configuration. Chat remains available for already analyzed sessions.
 
 After upload, each page's backend job saves NN detection before requesting OpenAI analysis for that page. Other pages can detect or analyze concurrently; no frontend processing loop is involved. OpenAI receives saved candidate context and is instructed to verify rather than blindly repeat predictions. The authenticated mutations `drawings.detect({ id, page })` and `drawings.analyze({ id })` enqueue work and return promptly. Completed inference and entity checkpoints are reused. Page failures retain saved results and do not block siblings; explicit retries resume incomplete work. The browser polls progress and subscribes to live chat tool activity. TLS certificate verification remains enabled; configure the public inference hostname with a valid certificate rather than an old tunnel address.
 

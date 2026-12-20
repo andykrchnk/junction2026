@@ -1,11 +1,5 @@
 import local from './local.json' with { type: 'json' };
-import { apiOrigins } from '@repo/config/public';
-
-const production = {
-    APP_URL: 'https://junction2026.kavostudio.dev',
-    API_URL: apiOrigins.production,
-    INFERENCE_URL: 'https://inference.junction2026.kavostudio.dev',
-} as const;
+import { apiOrigins, type Environment } from '@repo/config/public';
 
 export const origins = {
     local: {
@@ -13,12 +7,12 @@ export const origins = {
         API_URL: apiOrigins.local,
         INFERENCE_URL: `http://${local.host}:${local.inference}`,
     },
-    remote: {
-        APP_URL: `http://localhost:${local.app}`,
-        API_URL: apiOrigins.remote,
-        INFERENCE_URL: production.INFERENCE_URL,
+    dev: null,
+    prod: {
+        APP_URL: 'https://junction2026.kavostudio.dev',
+        API_URL: apiOrigins.prod,
+        INFERENCE_URL: 'https://inference.junction2026.kavostudio.dev',
     },
-    production,
-} as const;
+} as const satisfies Record<Environment, { APP_URL: string; API_URL: string; INFERENCE_URL: string } | null>;
 
 export { local };
