@@ -7,7 +7,7 @@
       deploy_root: /opt/junction-processing
       assets_root: /root/work/junction2026
       release_compose: '{{ release_dir }}/compose.deploy.yaml'
-      services: [inference, cubicasa-detail, paddleocr, pipeline]
+      services: [cubicasa-detail, paddleocr, pipeline]
   tasks:
       - name: Validate immutable release identity
         ansible.builtin.assert:
@@ -25,7 +25,6 @@
             path: '{{ item }}'
         loop:
             - '{{ assets_root }}/.local/gpu-comparison/service.env'
-            - '{{ assets_root }}/.local/processing-pipeline/gemini-api-key'
             - '{{ assets_root }}/packages/processing/cubicasa/weights/cubicasa5k.pkl'
             - '{{ assets_root }}/.local/gpu-comparison/ocr/det/inference.pdmodel'
             - '{{ assets_root }}/.local/gpu-comparison/ocr/rec/inference.pdmodel'
@@ -54,7 +53,7 @@
         changed_when: false
       - name: Build pinned dependencies into versioned application images
         ansible.builtin.command:
-            argv: [docker, compose, -f, '{{ release_compose }}', build, pipeline, inference, paddleocr]
+            argv: [docker, compose, -f, '{{ release_compose }}', build, pipeline, cubicasa-detail, paddleocr]
         register: build_result
         changed_when: "'Built' in build_result.stderr"
       - name: Verify pipeline contract before switching services
@@ -72,7 +71,7 @@
                 - label=com.docker.compose.project=junction-model-comparison
                 - --filter
                 - 'label=com.docker.compose.service={{ item }}'
-        loop: '{{ services }}'
+        loop: "{{ services + ['inference'] }}"
         register: legacy_core
         changed_when: false
       - name: Remember legacy container IDs
@@ -89,7 +88,7 @@
                   argv: "{{ ['docker', 'compose', '-f', release_compose, 'up', '-d', '--no-deps'] + services }}"
               register: compose_up
               changed_when: "'Started' in compose_up.stderr or 'Recreated' in compose_up.stderr"
-            - name: Wait for geometry OCR and orchestration readiness
+            - name: Wait for the gateway and both model workers
               ansible.builtin.uri:
                   url: http://127.0.0.1:8002/health/ready
                   status_code: 200
@@ -97,14 +96,23 @@
               until: readiness.status == 200
               retries: 60
               delay: 5
-            - name: Wait for legacy compatibility gateway
-              ansible.builtin.uri:
-                  url: http://127.0.0.1:8001/health/ready
-                  status_code: 200
-              register: legacy_readiness
-              until: legacy_readiness.status == 200
-              retries: 30
-              delay: 5
+            - name: Find the retired compatibility gateway in the current project
+              ansible.builtin.command:
+                  argv:
+                      - docker
+                      - ps
+                      - --all
+                      - --quiet
+                      - --filter
+                      - label=com.docker.compose.project=junction-processing
+                      - --filter
+                      - label=com.docker.compose.service=inference
+              register: retired_gateway
+              changed_when: false
+            - name: Remove the retired gateway after readiness
+              ansible.builtin.command:
+                  argv: "{{ ['docker', 'rm', '--force'] + retired_gateway.stdout_lines }}"
+              when: retired_gateway.stdout | trim | length > 0
             - name: Find retired model containers owned by this deployment
               ansible.builtin.command:
                   argv:
@@ -144,7 +152,7 @@
                   argv: "{{ ['docker', 'compose', '-f', release_compose, 'stop'] + services }}"
             - name: Restore previous successful deployment
               ansible.builtin.command:
-                  argv: "{{ ['docker', 'compose', '-f', previous.stat.lnk_source + '/compose.deploy.yaml', 'up', '-d', '--no-deps'] + services }}"
+                  argv: "{{ ['docker', 'compose', '-f', previous.stat.lnk_source + '/compose.deploy.yaml', 'up', '-d'] }}"
               when: previous.stat.islnk | default(false)
             - name: Restart legacy core when no managed release exists
               ansible.builtin.command:

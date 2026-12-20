@@ -43,6 +43,7 @@ schema.index({ 'processingJob.status': 1 });
 
 export const StoredPageJobZod = z.object({
     page: z.number().int().positive(),
+    retryOcr: z.boolean().optional(),
     status: z.enum(['queued', 'running', 'completed']),
     attempts: z.number().int().nonnegative(),
     availableAt: z.date(),
@@ -51,7 +52,7 @@ export const StoredPageJobZod = z.object({
     startedAt: z.date().nullable().optional(),
     lastError: z.string().nullable().optional(),
 });
-export const StoredJobZod = StoredPageJobZod.omit({ page: true }).extend({
+export const StoredJobZod = StoredPageJobZod.omit({ page: true, retryOcr: true }).extend({
     id: z.string().uuid(),
     pages: z.array(z.number().int().positive()).min(1),
     cursor: z.number().int().nonnegative(),
@@ -71,7 +72,7 @@ export function createPageProcessingJob(page: number) {
     });
 }
 export function createProcessingJob(pages: number[]) {
-    return StoredJobZod.parse({
+    return StoredJobZod.required({ tasks: true }).parse({
         id: crypto.randomUUID(),
         // Only page tasks are claimable. Legacy session workers claim queued runs.
         status: 'running',

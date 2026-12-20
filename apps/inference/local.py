@@ -78,10 +78,7 @@ def serve():
             8002,
             CUBICASA_DETAIL_URL="http://127.0.0.1:8003",
             PADDLEOCR_URL="http://127.0.0.1:8004",
-            INFERENCE_VERIFICATION="disabled",
-            LEGACY_INFERENCE_URL="",
             PIPELINE_CONCURRENCY="1",
-            PIPELINE_ARTIFACT_DIR=str(LOCAL / "artifacts"),
         )
         while all(child.poll() is None for child in children):
             time.sleep(0.5)

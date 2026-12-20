@@ -85,7 +85,7 @@ fixed at three entities. A stage still finishes its room batch before starting
 fixtures; it retains the same prompts, output validation, failure handling and
 120-second deadline. The full-sheet entity overview is prepared once per batch
 and shared read-only; each entity retains its own original-resolution crop and
-canonical geometry. No entity or verification step is omitted for speed.
+canonical geometry.
 
 `DRAWING_OPENAI_CONCURRENCY` bounds aggregate context, entity and calibration
 requests across drawings, including door inspection and reference lookup
@@ -97,18 +97,12 @@ multiple replicas add capacity. Tune provider quotas and memory independently
 from the drawing and entity batch limits.
 
 Server logs emit `Blueprint detection stage` timings (leased detection work,
-raster preparation, inference including verification; excluding cover generation)
+raster preparation, geometry and OCR, excluding cover generation)
 and `Blueprint analysis stage` timings (misc,
 entities or ppm, outcome and attempted/completed entity counts). They contain no
-drawing text, images, credentials or raw provider errors. Worker requests also
-save private `timings.json` with geometry, OCR, fixture/room verification and
-normalization durations, including elapsed time for failed timed stages.
-`PIPELINE_GEMINI_WORKERS` independently controls the Python pipeline's concurrent
-single-target Decisions requests across all admitted pages (default 8, integer 1–16; set on the pipeline
-service). It preserves fixture-before-room verification, original evidence,
-acceptance rules and target/deadline budgets; set it to 4 to restore the previous
-parallelism. Waiting for shared capacity consumes the existing verification
-deadline. It does not batch multiple targets into one model request.
+drawing text, images, credentials or raw provider errors. Each page records model versions,
+stage durations and GridFS references in `inference`. An OCR retry uses the
+saved raster and updates only the OCR checkpoint and its warning.
 
 Compare the same page and completed object counts before/after changes. Separate
 image preparation measurements from provider and end-to-end latency. Contrast

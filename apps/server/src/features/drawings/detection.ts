@@ -6,7 +6,8 @@ import { db } from '../../db';
 import { Env } from '../../shared/env';
 import { blueprintFiles } from './files';
 import { prepareRaster, RasterPreparationError } from './raster';
-import { InferenceError, predictRaster } from './inference';
+import { InferenceError } from './inference';
+import { processRaster } from './inference-artifacts';
 import { storeDrawingCovers, deleteUnreferencedDrawingCovers } from './covers';
 import { blueprintJobFilter, type BlueprintJobLease } from './blueprint-job';
 
@@ -122,7 +123,21 @@ export async function detectDrawing(params: DetectDrawingParams) {
             },
         );
         const inferenceStartedAt = performance.now();
-        const prediction = await predictRaster({ raster, signal }).finally(() => {
+        const prediction = await processRaster({
+            raster,
+            signal,
+            blueprint,
+            ownerId: params.ownerId,
+            drawingId: params.id,
+            runId: params.job?.runId ?? lease,
+            save: async (checkpoint) => {
+                const saved = await db.drawing.DrawingModel.updateOne(
+                    { ...ownedBlueprint, ...validLease() },
+                    { $set: { 'blueprints.$.inference': checkpoint } },
+                );
+                if (!saved.matchedCount) throw new TRPCError({ code: 'CONFLICT', message: 'Detection expired. Please retry.' });
+            },
+        }).finally(() => {
             inferenceMs = Math.round(performance.now() - inferenceStartedAt);
         });
         signal.throwIfAborted();

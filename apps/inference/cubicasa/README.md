@@ -137,8 +137,8 @@ an isolated temporary directory, cleaned after JSON generation or ZIP delivery.
 The API omits Matplotlib visualizations to reduce response time and memory.
 
 Model implementations, checkpoint paths and preprocessing live in `adapters.py`.
-The compatibility endpoint accepts `model=cubicasa|cubicasa-detail|paddleocr`.
-The standardized consumer endpoint is `/v1/process`, without model selection.
+The private worker accepts only its configured model. Applications call the
+gateway at `/v1/geometry` and `/v1/ocr`.
 Deployment uses [the production Compose stack](../compose.yaml); historical
 experiments are archived in `experiments/floorplans` at the repository root.
 
@@ -164,17 +164,15 @@ proposals, ranked by the model's uncalibrated score, exclusively through
 `review_icon_detections` with `requires_verification=true`. Candidates overlapping
 an existing Door/Window or another addition (bbox IoU ≥0.1 or centers within
 5 original pixels) are suppressed. Existing detections are never replaced.
-The processing pipeline verifies these proposals against the **original** image
-using its existing conservative recovery rules; unavailable/limited verification
-leaves them removed. Direct worker consumers must honor the review contract.
+The server keeps these proposals in the original predictions and excludes
+them from the layout. Direct worker consumers must honor the review contract.
 
 `door_contrast` diagnostics in `predictions.json` and `raw.json` record the source
 score, gate decision and number of additions. Optional-pass failure returns the
 successful original result with status `unavailable`; it never promotes an
 unverified candidate. The enhanced image and auxiliary artifacts are temporary
-and removed after the pass. Original images, OCR input and verifier imagery are
-unchanged. Enabling this option adds up to one full detector pass and additional
-verification work; account for existing request timeouts when opting in.
+and removed after the pass. Original images and OCR input remain unchanged.
+Enabling this option adds up to one full detector pass.
 
 ### Command line
 
@@ -289,7 +287,7 @@ Dense Door components omitted by the junction decoder become bounded verificatio
 proposals, with model-derived geometry and scores. Overlapping decoded openings
 are excluded; at most 64 additional candidates are retained. These candidates are
 marked `requires_verification` and cannot divide geometry before verification.
-The standardized pipeline admits them only after positive door verification.
+The TypeScript server excludes them from the layout.
 
 ### Concurrent geometry requests
 

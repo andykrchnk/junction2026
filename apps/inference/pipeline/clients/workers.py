@@ -10,7 +10,7 @@ class WorkerFailure(Exception):
         self.status_code = status_code
 
 
-def predict(url, key, image, model):
+def predict_raw(url, key, image, model):
     try:
         with httpx.Client(
             timeout=httpx.Timeout(180, connect=10), follow_redirects=False
@@ -26,10 +26,13 @@ def predict(url, key, image, model):
             if response.status_code == 504:
                 raise WorkerFailure("Model worker timed out", 504)
             response.raise_for_status()
-            result = WorkerResponse.model_validate(response.json())
-            if result.model.get("name") != model:
+            raw = response.json()
+            result = WorkerResponse.model_validate(raw)
+            if result.model.get("name") != model or not result.model.get("version"):
                 raise ValueError("Unexpected worker identity")
-            return result
+            if raw.get("coordinate_system") != "original_image_pixels":
+                raise ValueError("Unexpected coordinate system")
+            return result, raw
     except httpx.TimeoutException as exc:
         logging.getLogger("uvicorn.error").warning("Worker timed out model=%s", model)
         raise WorkerFailure("Model worker timed out", 504) from exc

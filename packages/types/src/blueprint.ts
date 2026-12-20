@@ -270,11 +270,25 @@ export const BlueprintActivityZod = z.object({
     status: z.enum(['running', 'completed', 'failed']),
     history: z.array(z.object({ step: z.string().min(1).max(150), startedAt: z.iso.datetime(), finishedAt: z.iso.datetime() })).max(20),
 });
+const StageArtifactZod = z.object({
+    fileId: MongoIdZod,
+    modelVersion: z.string().min(1),
+    durationMs: z.number().int().nonnegative(),
+    runId: z.string().uuid(),
+});
+
 export const BlueprintZod = z
     .object({
         id: z.string().min(1),
         pageNumber: z.number().int().positive(),
         attachment: AttachmentZod.omit({ pages: true }).extend({ pageNumber: z.number().int().positive() }),
+        inference: z
+            .object({
+                rasterHash: z.string().regex(/^[a-f0-9]{64}$/),
+                geometry: StageArtifactZod,
+                ocr: StageArtifactZod.optional(),
+            })
+            .optional(),
         raster: z.object({ fileId: MongoIdZod, width: z.number().int().positive(), height: z.number().int().positive() }).nullable(),
         ppmCandidates: PpmCandidatesZod.nullable(),
         ppm: StoredPpmResultZod.nullable(),

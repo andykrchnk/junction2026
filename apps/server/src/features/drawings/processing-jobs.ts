@@ -9,6 +9,7 @@ import { Env } from '../../shared/env';
 import { getDrawing } from './operations';
 import { detectDrawing } from './detection';
 import { processBlueprint } from './blueprint-processing';
+import { retryOcr } from './inference-artifacts';
 import { InferenceError } from './inference';
 import { withDeadline } from './deadline';
 import { blueprintJobFilter } from './blueprint-job';
@@ -28,10 +29,14 @@ export async function enqueueDrawing(id: string, ownerId: string, page?: number,
         throw new TRPCError({ code: 'BAD_REQUEST', message: 'Invalid blueprint page.' });
     if (retryPpm && drawing.blueprints.some((blueprint) => !blueprint.layout || !blueprint.raster))
         throw new TRPCError({ code: 'PRECONDITION_FAILED', message: 'Complete inference before retrying calibration.' });
+    const selected = drawing.blueprints.find((blueprint) => blueprint.pageNumber === page);
+    const ocrOnly = selected?.inference && !selected.inference.ocr && selected.layout?.source.degraded.includes('ocr');
     const pages = drawing.blueprints
-        .filter((blueprint) => (retryPpm || blueprintNeedsAnalysis(blueprint)) && (page === undefined || blueprint.pageNumber === page))
+        .filter((blueprint) => (ocrOnly || retryPpm || blueprintNeedsAnalysis(blueprint)) && (page === undefined || blueprint.pageNumber === page))
         .map((blueprint) => blueprint.pageNumber);
     if (!pages.length) return drawing;
+    const processingJob = db.drawing.createProcessingJob(pages);
+    if (ocrOnly) processingJob.tasks[0].retryOcr = true;
     await db.drawing.DrawingModel.updateOne(
         {
             _id: id,
@@ -44,7 +49,7 @@ export async function enqueueDrawing(id: string, ownerId: string, page?: number,
         },
         {
             $set: {
-                processingJob: db.drawing.createProcessingJob(pages),
+                processingJob,
                 error: null,
                 ...(retryPpm
                     ? {
@@ -145,7 +150,7 @@ export async function recoverExpiredDrawingJob(id: string) {
         let completed = false;
         if (task.status === 'running') {
             const blueprint = doc.blueprints.find((item) => item.pageNumber === task.page);
-            const saved = !blueprint || !blueprintNeedsAnalysis(blueprint);
+            const saved = !blueprint || (task.retryOcr ? !!blueprint.inference?.ocr : !blueprintNeedsAnalysis(blueprint));
             const exhausted = !saved && task.attempts >= MAX_ATTEMPTS;
             completed = saved || exhausted;
             const message = exhausted
@@ -173,7 +178,7 @@ export async function recoverExpiredDrawingJob(id: string) {
                                 availableAt: new Date(),
                                 lastError: saved ? null : message,
                             }).$set,
-                            ...(exhausted && blueprint
+                            ...(exhausted && !task.retryOcr && blueprint
                                 ? {
                                       blueprints: {
                                           $map: {
@@ -227,7 +232,7 @@ async function processDrawingStage(data: z.infer<typeof JobDataZod>, signal: Abo
     const index = progress.tasks?.findIndex((task) => task.page === data.page) ?? -1;
     if (index < 0) return;
     const target = current.blueprints.find((item) => item.pageNumber === data.page);
-    const inference = target && (!target.layout || !target.raster);
+    const inference = progress.tasks?.[index].retryOcr || (target && (!target.layout || !target.raster));
     const stageTimeout = inference ? Env.INFERENCE_TIMEOUT_MS + 30_000 : 120_000;
     const startedAt = new Date();
     const token = crypto.randomUUID();
@@ -275,11 +280,42 @@ async function processDrawingStage(data: z.infer<typeof JobDataZod>, signal: Abo
     let lastError: string | null = null;
     try {
         const blueprint = drawing.blueprints.find((item) => item.pageNumber === data.page);
+        if (task.attempts > MAX_ATTEMPTS) throw new Error('Repeatedly interrupted processing');
+        if (task.retryOcr && blueprint?.layout) {
+            // Patch only provenance. The user may have edited the layout since detection.
+            const source = blueprint.layout.source;
+            await retryOcr({
+                blueprint,
+                ownerId: doc.ownerId,
+                drawingId: drawing.id,
+                runId: data.runId,
+                signal: AbortSignal.any([signal, AbortSignal.timeout(stageTimeout)]),
+                save: async (checkpoint) => {
+                    const saved = await db.drawing.DrawingModel.updateOne(
+                        {
+                            ...ownership(),
+                            blueprints: {
+                                $elemMatch: { id: blueprint.id, 'inference.geometry.fileId': checkpoint.geometry.fileId, 'inference.ocr': { $exists: false } },
+                            },
+                        },
+                        {
+                            $set: {
+                                'blueprints.$.inference': checkpoint,
+                                'blueprints.$.layout.source.degraded': source.degraded.filter((stage) => stage !== 'ocr'),
+                            },
+                            $pull: { 'blueprints.$.layout.limitations': 'Inference enrichment was incomplete: ocr.' },
+                        },
+                    );
+                    if (!saved.matchedCount) throw new Error('OCR retry expired.');
+                },
+            });
+            advance = true;
+            return;
+        }
         if (!blueprint || !blueprintNeedsAnalysis(blueprint)) {
             advance = true;
             return;
         }
-        if (task.attempts > MAX_ATTEMPTS) throw new Error('Repeatedly interrupted processing');
         if (!blueprint.layout || !blueprint.raster) {
             const updated = await withDeadline({
                 signal,
@@ -309,11 +345,12 @@ async function processDrawingStage(data: z.infer<typeof JobDataZod>, signal: Abo
         lastError = signal.aborted
             ? 'Processing was interrupted. Retrying from saved results.'
             : 'Processing failed or timed out. Retrying from saved results.';
-        backpressure = cause instanceof TRPCError && cause.cause instanceof InferenceError && cause.cause.busy;
+        backpressure =
+            (cause instanceof InferenceError && cause.busy) || (cause instanceof TRPCError && cause.cause instanceof InferenceError && cause.cause.busy);
         const currentDrawing = await getDrawing(drawing.id, doc.ownerId);
         const blueprint = currentDrawing.blueprints.find((item) => item.pageNumber === data.page);
         advance = !backpressure && (blueprint?.status.type === 'rejected' || task.attempts >= MAX_ATTEMPTS);
-        if (advance && blueprint && blueprint.status.type !== 'rejected') {
+        if (advance && !task.retryOcr && blueprint && blueprint.status.type !== 'rejected') {
             lastError = 'Processing failed repeatedly. Retry incomplete pages to resume from saved results.';
             const stage = 'stage' in blueprint.status ? blueprint.status.stage : blueprint.layout ? 'ppm' : 'inference';
             await db.drawing.DrawingModel.updateOne(

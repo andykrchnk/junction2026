@@ -62,16 +62,15 @@ Remove the feature branch trigger after merging if only master should deploy.
 2. Renders a release-specific Compose file without printing secret values.
 3. Builds SHA-tagged pipeline, CubiCasa and PaddleOCR images.
 4. Runs the pipeline contract tests before touching the live services.
-5. Reconciles the four production services in the existing Compose project.
-6. Checks geometry/OCR/orchestrator and legacy-gateway readiness.
+5. Reconciles the three production services in the existing Compose project.
+6. Checks both model workers through the gateway and removes the retired proxy.
 7. Removes only retired Raster2Seq and Grounding containers identified by project/service labels, retaining weights and images.
 8. Updates `/opt/junction-processing/current` only after success.
 
 On startup/readiness failure, the playbook restores the previous successful release.
 On the first deployment, rollback uses the existing working-checkout Compose setup.
 Build/test failures leave the live services untouched. There may be brief downtime
-while core workers restart and load weights. Readiness is not a new paid Gemini
-inference test; run authenticated inference smoke checks when model behavior changes.
+while core workers restart and load weights. Run authenticated inference smoke checks when model behavior changes.
 
 To redeploy or roll back to a stored SHA, run on the server:
 
@@ -113,7 +112,7 @@ stop the current core first because that older playbook does not know the new na
 
 ```bash
 docker compose -f /opt/junction-processing/current/compose.deploy.yaml \
-  stop inference cubicasa-detail paddleocr pipeline
+  stop cubicasa-detail paddleocr pipeline
 ```
 
 Then run the stored-release rollback command above. Existing assets and private

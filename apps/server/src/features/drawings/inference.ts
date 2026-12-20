@@ -1,8 +1,6 @@
 import { setTimeout as delay } from 'node:timers/promises';
-import { ProcessingPredictionZod } from '@repo/types';
-import type { ProcessingPrediction, DetectedProperty } from '@repo/types';
+import { GeometryOutputZod, OcrOutputZod } from './inference-layout';
 import { Env } from '../../shared/env';
-import { layoutProperties } from '../../db/drawing.schema';
 import type { Raster } from './raster';
 import { z } from 'zod';
 
@@ -19,11 +17,11 @@ export class InferenceError extends Error {
 
 const ProviderErrorZod = z.object({ code: z.string().optional() });
 
-const MAX_RESPONSE_BYTES = 2 * 1024 * 1024;
+const MAX_RESPONSE_BYTES = 16 * 1024 * 1024;
 const MAX_BUSY_RETRIES = 2;
 type PredictRasterParams = { raster: Raster; signal: AbortSignal };
 
-async function readPrediction(response: Response): Promise<ProcessingPrediction> {
+async function readPrediction<T>(response: Response, schema: z.ZodType<T>): Promise<T> {
     if (!response.body) throw new Error('The inference service returned an empty response.');
     const chunks: Uint8Array[] = [];
     let length = 0;
@@ -33,17 +31,19 @@ async function readPrediction(response: Response): Promise<ProcessingPrediction>
         chunks.push(chunk);
     }
     const data: unknown = JSON.parse(Buffer.concat(chunks).toString('utf8'));
-    const parsed = ProcessingPredictionZod.safeParse(data);
+    const parsed = schema.safeParse(data);
     if (!parsed.success) throw new Error('The inference service returned an invalid prediction.');
     return parsed.data;
 }
 
-export async function predictRaster(
+async function requestPrediction<T extends { prediction: { image: { width: number; height: number } } }>(
     params: PredictRasterParams,
-): Promise<{ raw: ProcessingPrediction; detectedProperties: DetectedProperty[]; degraded: string[] }> {
+    path: '/v1/geometry' | '/v1/ocr',
+    schema: z.ZodType<T>,
+) {
     if (!Env.INFERENCE_BASE_URL || !Env.INFERENCE_API_KEY) throw new Error('The inference service is not configured.');
     const signal = AbortSignal.any([params.signal, AbortSignal.timeout(Env.INFERENCE_TIMEOUT_MS)]);
-    const url = new URL('/v1/process', Env.INFERENCE_BASE_URL);
+    const url = new URL(path, Env.INFERENCE_BASE_URL);
     try {
         for (let attempt = 0; attempt <= MAX_BUSY_RETRIES; attempt += 1) {
             signal.throwIfAborted();
@@ -69,15 +69,12 @@ export async function predictRaster(
                 if ([413, 415, 422].includes(response.status)) throw new Error('The inference service cannot process this image or its size.');
                 throw new Error('The inference service request failed.');
             }
-            const raw = await readPrediction(response);
-            if (raw.image.width !== params.raster.width || raw.image.height !== params.raster.height) {
+            const output = await readPrediction(response, schema);
+            const { image } = output.prediction;
+            if (image.width !== params.raster.width || image.height !== params.raster.height) {
                 throw new Error('The inference response dimensions do not match the uploaded page.');
             }
-            const degraded = (response.headers.get('X-Processing-Degraded') ?? '')
-                .split(',')
-                .map((stage) => stage.trim())
-                .filter((stage) => ['ocr', 'gemini', 'verification_limit'].includes(stage));
-            return { raw, detectedProperties: layoutProperties(raw), degraded };
+            return output;
         }
         throw new InferenceError('The inference service is busy. Retry detection shortly.', undefined, null, true);
     } catch (cause) {
@@ -93,4 +90,12 @@ export async function predictRaster(
         }
         throw new InferenceError('The inference service could not be reached or returned an invalid response.', { cause });
     }
+}
+
+export async function predictGeometry(params: PredictRasterParams) {
+    return requestPrediction(params, '/v1/geometry', GeometryOutputZod);
+}
+
+export async function predictOcr(params: PredictRasterParams) {
+    return requestPrediction(params, '/v1/ocr', OcrOutputZod);
 }
