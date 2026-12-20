@@ -1,53 +1,45 @@
 import { expect, test } from 'bun:test';
-import { AnalysisZod, AnswerZod, BoundingBoxZod, StoredAnalysisZod } from '../src/drawing';
+import type { z } from 'zod';
 
-const legacy = {
-    summary: 'A room with a printed area.',
-    observations: [
-        {
-            id: 'old-observation',
-            page: 1,
-            location: 'Lower-left room',
-            fact: 'The room has a printed area of 12 m².',
-            evidence: '12 m² label',
-        },
-    ],
-    limitations: ['No linear calibration was established.'],
-};
+import { DrawingNoteZod, EntityAttributeZod, StoredPpmResultZod } from '../src/blueprint';
+import { AnswerZod, BoundingBoxZod, StructuredAnswerZod } from '../src/drawing';
 
-test('legacy analyses remain readable without invented classifications, scale or boxes', () => {
-    const saved = StoredAnalysisZod.parse(legacy);
-    expect(saved.classification).toBeNull();
-    expect(saved.views).toEqual([]);
-    expect(saved.missingInformation).toEqual([]);
-    expect(saved.observations[0]).toMatchObject({
-        view: null,
-        kind: 'other',
-        label: null,
-        assumptions: [],
-        boundingBox: null,
-        recognition: 'uncertain',
-        visibility: 'unknown',
-        constructionState: 'unknown',
-    });
-    expect(saved.observations[0]).not.toHaveProperty('id');
-    expect(AnalysisZod.parse(saved)).toEqual(saved);
-    expect(AnswerZod.parse({ text: '12 m²', sources: ['old-observation'] })).toEqual({ text: '12 m²' });
+const savedAnswer = {
+    text: 'The printed area is 12 m².',
+    references: [{ blueprintId: 'sheet-1', entityId: null }],
+    status: 'answered',
+    clarificationQuestion: null,
+    userProvidedInformation: [],
+} satisfies z.infer<typeof AnswerZod>;
+
+test('older notes and calibration records remain readable without invented evidence', () => {
+    const note = { title: 'Area', content: savedAnswer.text };
+    expect(DrawingNoteZod.parse(note)).toEqual(note);
+    const scale = { message: 'No verified calibration.' };
+    expect(StoredPpmResultZod.parse(scale)).toEqual(scale);
 });
 
-test('observation assumptions survive persistence normalization without becoming facts', () => {
-    const assumptions = ['This may be a bedroom.'];
-    const saved = StoredAnalysisZod.parse({
-        ...legacy,
-        observations: [{ ...legacy.observations[0], assumptions }],
-    });
-    expect(saved.observations[0]?.assumptions).toEqual(assumptions);
-    expect(saved.observations[0]?.fact).toBe(legacy.observations[0]?.fact);
-    expect(saved).not.toHaveProperty('assumptions');
+test('inferred attributes retain their evidence and cannot omit their source', () => {
+    const attribute = { name: 'Room use', value: 'Bedroom', unit: null, evidence: 'Bed symbol' };
+    expect(EntityAttributeZod.safeParse(attribute).success).toBe(false);
+    const inferred = { ...attribute, source: 'inferred' } satisfies z.infer<typeof EntityAttributeZod>;
+    expect(EntityAttributeZod.parse(inferred)).toEqual(inferred);
 });
 
-test('new analyses must explicitly provide metadata rather than receiving storage defaults', () => {
-    expect(AnalysisZod.safeParse(legacy).success).toBe(false);
+test('stored answers keep plain text and references when presentation is absent or unsupported', () => {
+    expect(AnswerZod.parse(savedAnswer)).toEqual(savedAnswer);
+    expect(AnswerZod.parse({ ...savedAnswer, presentation: { version: 2, blocks: [] } })).toEqual({ ...savedAnswer, presentation: null });
+});
+
+test('generated answers require a valid presentation and two suggested prompts', () => {
+    const presentation = { version: 1, blocks: [{ type: 'text', text: savedAnswer.text }] } satisfies z.infer<typeof StructuredAnswerZod>['presentation'];
+    const suggestedPrompts = ['Show the area label.', 'Which unit is used?'];
+    const answer = { ...savedAnswer, presentation, suggestedPrompts };
+    expect(StructuredAnswerZod.parse(answer)).toEqual(answer);
+    expect(StructuredAnswerZod.safeParse({ ...savedAnswer, suggestedPrompts }).success).toBe(false);
+    expect(StructuredAnswerZod.safeParse({ ...savedAnswer, presentation }).success).toBe(false);
+    expect(StructuredAnswerZod.safeParse({ ...answer, suggestedPrompts: ['Show the label.'] }).success).toBe(false);
+    expect(StructuredAnswerZod.safeParse({ ...answer, presentation: { version: 1, blocks: [] } }).success).toBe(false);
 });
 
 test('localization coordinates must stay in the normalized full-page space', () => {

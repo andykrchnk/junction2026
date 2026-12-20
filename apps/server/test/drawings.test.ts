@@ -5,27 +5,28 @@ import mongoose from 'mongoose';
 import { PDFDocument } from 'pdf-lib';
 import type { z } from 'zod';
 
-import type { AnswerZod } from '@repo/types';
-import { BlueprintZod, type Drawing } from '@repo/types';
+import { BlueprintZod, type Drawing, type DrawingNoteZod, type StructuredAnswerZod } from '@repo/types';
 
 import type { TRPCContext } from '../src/shared/trpc';
 import type { drawingRouter } from '../src/trpc/routers/drawing.router';
 
-// Opt-in Atlas integration tests: only use a unique disposable database.
+// Opt-in MongoDB integration tests: only use a unique disposable database.
 const enabled = Boolean(process.env.MONGODB_URI && process.env.RUN_DRAWING_TESTS);
 const suite = enabled ? test : test.skip;
 if (enabled) {
     process.env.MONGODB_DB_NAME = `junction_poc_test_${crypto.randomUUID().replaceAll('-', '')}`;
     process.env.OPENAI_API_KEY = 'test-key';
 }
-let fail = false;
-const answerOutput = (text: string): z.infer<typeof AnswerZod> => ({
-    text,
-    references: [],
-    status: 'answered',
-    clarificationQuestion: null,
-    userProvidedInformation: [],
-});
+const answerOutput = (text: string) =>
+    ({
+        text,
+        references: [],
+        status: 'answered',
+        clarificationQuestion: null,
+        userProvidedInformation: [],
+        suggestedPrompts: ['Show the floor areas.', 'Which measurements are missing?'],
+        presentation: { version: 1, blocks: [{ type: 'text', text }] },
+    }) satisfies z.infer<typeof StructuredAnswerZod>;
 let response: unknown = answerOutput('6 + 4 = 10 m² of floor tiling.');
 if (!enabled) {
     const connection = mongoose.createConnection();
@@ -34,7 +35,6 @@ if (!enabled) {
 let captured: { input: unknown; instructions: unknown; history: sdk.AgentInputItem[] } | null = null;
 const runMock = mock(async (agent: { instructions: unknown }, input: unknown, options: { session?: sdk.Session } = {}) => {
     captured = { input, instructions: agent.instructions, history: options.session ? await options.session.getItems() : [] };
-    if (fail) throw new Error('Temporary provider failure');
     return { finalOutput: response };
 });
 mock.module('@openai/agents', () => ({ ...sdk, run: runMock }));
@@ -88,7 +88,13 @@ const drawingFixture = (): Drawing => ({
 
 let caller: ReturnType<(typeof drawingRouter)['createCaller']>;
 let files: Hono<{ Variables: TRPCContext }>;
-let drawingId = '';
+async function createReadyDrawing() {
+    const { DrawingModel } = await import('../src/db/drawing.schema');
+    const drawing = await caller.create();
+    await DrawingModel.updateOne({ _id: drawing.id }, { $set: { blueprints: [blueprint] } });
+    return drawing.id;
+}
+
 beforeAll(async () => {
     process.env.BETTER_AUTH_SECRET ??= 'synthetic-test-secret-at-least-32-characters';
     process.env.MONGODB_URI ??= 'mongodb://unused:27017';
@@ -129,13 +135,18 @@ test('chat rehydrates history and receives blueprint inventory without image byt
 
 test('blueprint inspection sends the canonical raster and validates context output', async () => {
     const { inspectBlueprint } = await import('../src/services/processing/blueprint-agent');
-    const contextOutput = { summary: 'Synthetic plan', misc: blueprint.misc ?? [], limitations: [] };
+    const note = { title: 'Units', content: 'Areas are printed in square metres.', category: 'general_notes', originalText: 'Areas in m²', boundingBox: null } satisfies z.infer<
+        typeof DrawingNoteZod
+    >;
+    const contextOutput = { summary: 'Synthetic plan', misc: [note], limitations: [] };
     response = contextOutput;
     const bytes = Buffer.from('synthetic raster bytes');
     expect(await inspectBlueprint(blueprint, bytes, AbortSignal.timeout(1000))).toEqual(contextOutput);
     expect(JSON.stringify(captured?.input)).toContain(`data:image/png;base64,${bytes.toString('base64')}`);
-    response = { ...contextOutput, misc: [{ title: '', content: 'Invalid title' }] };
-    await expect(inspectBlueprint(blueprint, bytes, AbortSignal.timeout(1000))).rejects.toThrow();
+    response = { ...contextOutput, misc: [{ ...note, title: '' }] };
+    await expect(inspectBlueprint(blueprint, bytes, AbortSignal.timeout(1000))).rejects.toThrow('title');
+    response = { ...contextOutput, misc: blueprint.misc };
+    await expect(inspectBlueprint(blueprint, bytes, AbortSignal.timeout(1000))).rejects.toThrow('category');
 });
 
 test('chat rejects unknown blueprint and entity references', async () => {
@@ -156,7 +167,6 @@ test('chat requires a question only for clarification responses', async () => {
     await expect(answer(drawingFixture(), AbortSignal.timeout(1000))).rejects.toThrow('Invalid clarification response');
     response = { ...answerOutput('Need dimensions'), status: 'needs_clarification', clarificationQuestion: 'What is the wall height?' };
     expect((await answer(drawingFixture(), AbortSignal.timeout(1000))).status).toBe('needs_clarification');
-    response = answerOutput('6 + 4 = 10 m² of floor tiling.');
 });
 
 suite('auth, ownership and analysis gating are enforced on the server', async () => {
@@ -164,7 +174,7 @@ suite('auth, ownership and analysis gating are enforced on the server', async ()
     const anonymous = drawingRouter.createCaller({ authUser: null, session: null, user: null });
     await expect(anonymous.list()).rejects.toMatchObject({ code: 'UNAUTHORIZED' });
     const drawing = await caller.create();
-    drawingId = drawing.id;
+    const drawingId = drawing.id;
     expect(drawing.status).toBe('empty');
     const stranger = drawingRouter.createCaller({ ...context, user: context.user ? { ...context.user, id: '222222222222222222222222' } : null });
     expect(await stranger.list()).toEqual([]);
@@ -173,6 +183,7 @@ suite('auth, ownership and analysis gating are enforced on the server', async ()
     await expect(caller.ask({ id: drawingId, message: { id: crypto.randomUUID(), question: 'Area?' } })).rejects.toMatchObject({ code: 'PRECONDITION_FAILED' });
 });
 suite('upload validates contents and PDF pages; GridFS preserves the original', async () => {
+    const drawingId = (await caller.create()).id;
     const upload = (file: File) => {
         const body = new FormData();
         body.set('file', file);
@@ -186,14 +197,27 @@ suite('upload validates contents and PDF pages; GridFS preserves the original', 
     pdf.addPage().drawText('Synthetic blueprint');
     const bytes = new Uint8Array(await pdf.save());
     expect((await upload(new File([bytes], 'plan.pdf'))).status).toBe(200);
-    expect((await upload(new File([bytes], 'second.pdf'))).status).toBe(409);
+    const first = await caller.get({ id: drawingId });
+    expect(first.processing).toMatchObject({ status: 'queued', total: 1 });
+    expect((await caller.analyze({ id: drawingId })).processing).toEqual(first.processing);
+    pdf.addPage().drawText('Additional sheet');
+    const second = new Uint8Array(await pdf.save());
+    expect((await upload(new File([second], 'second.pdf'))).status).toBe(200);
     const downloaded = await files.request(`/${drawingId}/file`);
     expect(new Uint8Array(await downloaded.arrayBuffer())).toEqual(bytes);
-    expect((await caller.get({ id: drawingId })).status).toBe('uploaded');
+    const appended = await files.request(`/${drawingId}/file?page=3`);
+    expect(new Uint8Array(await appended.arrayBuffer())).toEqual(second);
+    const queued = await caller.get({ id: drawingId });
+    expect(queued.status).toBe('analyzing');
+    expect(queued.processing).toMatchObject({ status: 'queued', total: 3 });
+    expect(queued.blueprints.map((page) => page.pageNumber)).toEqual([1, 2, 3]);
 });
-suite('analysis requires inference and reuses completed blueprint context', async () => {
-    await expect(caller.analyze({ id: drawingId })).rejects.toMatchObject({ code: 'PRECONDITION_FAILED' });
-    const { DrawingModel } = await import('../src/db/drawing.schema');
+suite('calibration requires inference and analysis reuses completed blueprint context', async () => {
+    const { DrawingModel, createBlueprints } = await import('../src/db/drawing.schema');
+    const drawingId = (await caller.create()).id;
+    const pages = createBlueprints({ id: blueprint.attachment.id, name: 'synthetic.pdf', mediaType: 'application/pdf', pages: 1 });
+    await DrawingModel.updateOne({ _id: drawingId }, { $set: { blueprints: pages } });
+    await expect(caller.analyze({ id: drawingId, retryPpm: true })).rejects.toMatchObject({ code: 'PRECONDITION_FAILED' });
     await DrawingModel.updateOne({ _id: drawingId }, { $set: { blueprints: [blueprint] } });
     const count = runMock.mock.calls.length;
     const result = await caller.analyze({ id: drawingId });
@@ -203,13 +227,17 @@ suite('analysis requires inference and reuses completed blueprint context', asyn
     expect(runMock.mock.calls.length).toBe(count);
 });
 suite('failed chat is durable, retries are idempotent, SDK history is restored', async () => {
-    const { DrawingModel } = await import('../src/db/drawing.schema');
-    await DrawingModel.updateOne({ _id: drawingId }, { $set: { blueprints: [blueprint] } });
+    const drawingId = await createReadyDrawing();
+    response = answerOutput('6 + 4 = 10 m² of floor tiling.');
     const message = { id: crypto.randomUUID(), question: 'How much floor tiling?' };
-    fail = true;
+    runMock.mockImplementationOnce(async () => {
+        throw new Error('Temporary provider failure');
+    });
     await expect(caller.ask({ id: drawingId, message })).rejects.toMatchObject({ code: 'INTERNAL_SERVER_ERROR' });
-    expect((await caller.get({ id: drawingId })).messages).toEqual([{ ...message, answer: null }]);
-    fail = false;
+    const failed = await caller.get({ id: drawingId });
+    expect(failed.messages).toHaveLength(1);
+    expect(failed.messages).toMatchObject([{ ...message, answer: null }]);
+    expect(failed.messages[0]?.trace?.at(-1)?.type).toBe('run_failed');
     const answered = await caller.ask({ id: drawingId, message });
     expect(answered.messages[0]?.answer?.text).toBe('6 + 4 = 10 m² of floor tiling.');
     const calls = runMock.mock.calls.length;
@@ -225,6 +253,7 @@ suite('failed chat is durable, retries are idempotent, SDK history is restored',
     expect(captured?.history).toHaveLength(2);
 });
 suite('expired operations recover and active operations reject concurrent requests', async () => {
+    const drawingId = await createReadyDrawing();
     const { DrawingModel } = await import('../src/db/drawing.schema');
     await DrawingModel.updateOne({ _id: drawingId }, { $set: { lease: 'interrupted', leaseUntil: new Date(0) } });
     expect((await caller.get({ id: drawingId })).error).toContain('interrupted');
@@ -236,18 +265,18 @@ suite('expired operations recover and active operations reject concurrent reques
 });
 suite('an old operation cannot commit after its lease is replaced', async () => {
     const { DrawingModel } = await import('../src/db/drawing.schema');
-    const drawing = await caller.create();
-    await DrawingModel.updateOne({ _id: drawing.id }, { $set: { blueprints: [blueprint] } });
+    const drawingId = await createReadyDrawing();
     runMock.mockImplementationOnce(async () => {
-        await DrawingModel.updateOne({ _id: drawing.id }, { $set: { lease: 'new-worker', leaseUntil: new Date(Date.now() + 150000) } });
+        await DrawingModel.updateOne({ _id: drawingId }, { $set: { lease: 'new-worker', leaseUntil: new Date(Date.now() + 150000) } });
         return { finalOutput: answerOutput('Stale answer') };
     });
-    await expect(caller.ask({ id: drawing.id, message: { id: crypto.randomUUID(), question: 'Stale request' } })).rejects.toMatchObject({ code: 'CONFLICT' });
-    const stored = await DrawingModel.findById(drawing.id).lean();
+    await expect(caller.ask({ id: drawingId, message: { id: crypto.randomUUID(), question: 'Stale request' } })).rejects.toMatchObject({ code: 'CONFLICT' });
+    const stored = await DrawingModel.findById(drawingId).lean();
     expect(stored?.lease).toBe('new-worker');
-    expect((await caller.get({ id: drawing.id })).messages[0]?.answer).toBeNull();
+    expect((await caller.get({ id: drawingId })).messages[0]?.answer).toBeNull();
 });
 suite('invalid answer output is rejected before saving an answer', async () => {
+    const drawingId = await createReadyDrawing();
     response = { text: 123 };
     await expect(caller.ask({ id: drawingId, message: { id: crypto.randomUUID(), question: 'Something else?' } })).rejects.toMatchObject({
         code: 'INTERNAL_SERVER_ERROR',

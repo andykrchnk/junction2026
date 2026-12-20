@@ -118,8 +118,7 @@
         "packages/types/src/canvas.ts": "84138153876d2b8861b77a7c14a09343fbed707948321f52d22191c233674353",
         "packages/types/src/comment.ts": "328d692f9b2076a94fa03a0320799ef46278c3b4a0ca986b22fed709cf6a368a",
         "packages/types/src/drawing.ts": "ba17720a7ffa602a6b660867bdbebee186a90043e0643ce75157e11f9fc43719",
-        "packages/types/src/prediction.ts": "054b1bef3ffe191985305d188581cbd056a520724a4098cb7dcd29a963110367",
-        "packages/types/test/analysis.test.ts": "ae4a6b76a2166c6b71dde70c764ab5860ec8ce1846d43c8ad557143440de2285"
+        "packages/types/src/prediction.ts": "054b1bef3ffe191985305d188581cbd056a520724a4098cb7dcd29a963110367"
     },
     "pyright": {
         "apps/inference/cubicasa/inference.py": "98b4906996618cf89b5d1be9f4b03d5597f59489b2f205af595abd1dd8ea7d48",
