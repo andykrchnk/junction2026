@@ -16,6 +16,9 @@ the MLX Decision SDK.
 
 ## Local decisions
 
+Authenticated `GET /v1/decisions` returns `{"ready": true}` when the optional
+model loaded. Readiness does not reserve capacity.
+
 `POST /v1/decisions` requires the same `X-API-Key`. Send a JSON object with
 a text `state`, a `questions` object keyed by question name, and an `images`
 array of up to three PNG, JPEG or WebP data URLs. The API uses the installed

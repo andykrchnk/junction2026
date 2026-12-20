@@ -7,6 +7,11 @@ from services.decisions import DecisionBusy
 router = APIRouter()
 
 
+@router.get("/v1/decisions")
+async def availability(request: Request):
+    return {"ready": request.app.state.decide is not None}
+
+
 @router.post("/v1/decisions")
 async def decisions(request: Request):
     decide = request.app.state.decide

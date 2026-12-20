@@ -20,6 +20,9 @@ import {
     StopDrawingChatZod,
     UpdateDrawingUploadZod,
     UpdateEntityClassZod,
+    VerificationModeZod,
+    VerificationSettingsZod,
+    VerificationTargetZod,
     VerifyRoomZod,
 } from '@repo/types';
 
@@ -81,6 +84,14 @@ export const drawingRouter = t.router({
         .input(DrawingIdZod)
         .output(DrawingZod)
         .query(({ input, ctx }) => $$drawingService.get({ id: input.id, ownerId: ctx.user.id })),
+    verificationSettings: protectedProcedure
+        .input(VerificationTargetZod)
+        .output(VerificationSettingsZod)
+        .query(({ input, ctx }) => $$verificationService.settings({ target: input, ownerId: ctx.user.id })),
+    setVerificationMode: protectedProcedure
+        .input(VerificationModeZod)
+        .output(VerificationModeZod)
+        .mutation(({ input, ctx }) => $$verificationService.setMode({ mode: input, ownerId: ctx.user.id })),
     verifyRoom: protectedProcedure
         .input(VerifyRoomZod)
         .output(RoomVerificationZod)
