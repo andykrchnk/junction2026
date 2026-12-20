@@ -1,6 +1,8 @@
 # GPU processing deployment
 
 GitHub Actions sends an archive of the selected commit to this server over SSH.
+The workflow maps `apps/inference/` to `packages/processing/` in the archive
+to preserve the installed receiver's allowlist and existing GPU asset paths.
 The forced deployment receiver runs Ansible **locally on the GPU server**. No
 self-hosted GitHub runner or GitHub token is installed on the server for deployments.
 The processing API stays private at `127.0.0.1:8002`; SSH is the deployment transport.

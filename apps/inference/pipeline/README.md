@@ -15,10 +15,10 @@ weights mounted from their persistent locations. Keep the existing
 
 ```bash
 docker compose --project-directory "$PWD" \
-  -f packages/processing/compose.yaml build inference paddleocr pipeline
+  -f apps/inference/compose.yaml build inference paddleocr pipeline
 
 docker compose --project-directory "$PWD" \
-  -f packages/processing/compose.yaml up -d inference cubicasa-detail paddleocr pipeline
+  -f apps/inference/compose.yaml up -d inference cubicasa-detail paddleocr pipeline
 ```
 
 The standardized service listens at `127.0.0.1:8002`. GPU workers remain on the

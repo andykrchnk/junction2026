@@ -4,7 +4,7 @@ on:
     push:
         branches: [master, feature/gpu-model-comparison]
         paths:
-            - packages/processing/**
+            - apps/inference/**
             - deploy/processing/**
             - .github/workflows/deploy-processing.yml
 permissions:
@@ -40,7 +40,12 @@ jobs:
                   set -euo pipefail
                   test -n "$DEPLOY_HOST"
                   test -n "$DEPLOY_USER"
-                  git archive --format=tar "$GITHUB_SHA" packages/processing deploy/processing |
+                  # Keep the installed receiver's allowlist and persistent weight mounts unchanged.
+                  export GIT_INDEX_FILE="$RUNNER_TEMP/processing-index"
+                  git read-tree --empty
+                  git read-tree --prefix=packages/processing/ "${GITHUB_SHA}:apps/inference"
+                  git read-tree --prefix=deploy/processing/ "${GITHUB_SHA}:deploy/processing"
+                  git archive --format=tar "$(git write-tree)" |
                     ssh -T -i "$RUNNER_TEMP/processing-key" \
                       -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes \
                       -o UserKnownHostsFile="$RUNNER_TEMP/processing-known-hosts" \

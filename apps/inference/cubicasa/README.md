@@ -76,7 +76,7 @@ This saves the checkpoint to `weights/cubicasa5k.pkl`. If the automatic download
 
 ### Private inference API (Docker)
 
-Run these commands from `packages/processing/cubicasa`. Install `gdown` with pip,
+Run these commands from `apps/inference/cubicasa`. Install `gdown` with pip,
 then run `python download_weights.py` first. Weights are mounted read-only rather
 than committed to Git or sent to the Docker builder.
 

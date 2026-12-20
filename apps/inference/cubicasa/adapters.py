@@ -81,14 +81,15 @@ class PaddleOCRAdapter:
         from paddleocr import PaddleOCR
 
         self.device = device or "cuda"
+        weights = Path(os.environ.get("PADDLEOCR_WEIGHTS", "/weights/ocr"))
         self.ocr = PaddleOCR(
             use_angle_cls=True,
             lang="en",
             use_gpu=self.device == "cuda",
             show_log=False,
-            det_model_dir="/weights/ocr/det",
-            rec_model_dir="/weights/ocr/rec",
-            cls_model_dir="/weights/ocr/cls",
+            det_model_dir=str(weights / "det"),
+            rec_model_dir=str(weights / "rec"),
+            cls_model_dir=str(weights / "cls"),
         )
 
     def run(self, source, output, export_probabilities):
