@@ -1,6 +1,7 @@
-import { drawingRouter } from '../features/drawings/router';
 import { SystemStatusZod, UserZod } from '@repo/types';
+
 import { protectedProcedure, t } from '../shared/trpc';
+import { drawingRouter } from './routers/drawing.router';
 
 export const appRouter = t.router({
     drawings: drawingRouter,

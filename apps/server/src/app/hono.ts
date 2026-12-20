@@ -1,17 +1,19 @@
-import { drawingFiles } from '../features/drawings/files';
-import { $$betterAuth } from '../services/better-auth';
+import { trpcServer } from '@hono/trpc-server';
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import { secureHeaders } from 'hono/secure-headers';
-import { trpcServer } from '@hono/trpc-server';
-import { Env } from '../shared/env';
-import { database } from '../db/connection';
-import { appRouter } from '../trpc/app.trpc';
 import { z } from 'zod';
+
 import { UserZod } from '@repo/types';
-import { $$userCreationService } from '../services/user-creation.service';
+
+import { database } from '../db/connection';
 import { authContextMiddleware } from '../middlewares/auth-context.middleware';
 import type { AuthRequestContextVariables } from '../services/better-auth';
+import { $$betterAuth } from '../services/better-auth';
+import { $$userCreationService } from '../services/user-creation.service';
+import { Env } from '../shared/env';
+import { appRouter } from '../trpc/app.trpc';
+import { drawingFiles } from './routes/drawing-files';
 
 const RegistrationResponseZod = z.object({ user: z.object({ id: UserZod.shape.betterAuthUserId, email: UserZod.shape.email }) });
 
