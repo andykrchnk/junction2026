@@ -15,6 +15,7 @@ import {
     DrawingZod,
     RenameDrawingZod,
     ReviewDrawingContextZod,
+    ReviewRoomZod,
     RoomVerificationZod,
     SaveCanvasZod,
     StopDrawingChatZod,
@@ -92,6 +93,10 @@ export const drawingRouter = t.router({
         .input(VerificationModeZod)
         .output(VerificationModeZod)
         .mutation(({ input, ctx }) => $$verificationService.setMode({ mode: input, ownerId: ctx.user.id })),
+    reviewRoom: protectedProcedure
+        .input(ReviewRoomZod)
+        .output(DrawingZod)
+        .mutation(({ input, ctx }) => $$verificationService.reviewRoom({ input, ownerId: ctx.user.id })),
     verifyRoom: protectedProcedure
         .input(VerifyRoomZod)
         .output(RoomVerificationZod)

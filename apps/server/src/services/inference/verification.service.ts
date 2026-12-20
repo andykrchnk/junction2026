@@ -1,12 +1,13 @@
 import { TRPCError } from '@trpc/server';
 import sharp from 'sharp';
 
-import { type ProcessingGeometry, RoomVerificationZod, type VerificationMode, VerificationModeZod, type VerificationTarget, type VerifyRoom } from '@repo/types';
+import { type ProcessingGeometry, type ReviewRoom, RoomVerificationZod, type VerificationMode, VerificationModeZod, type VerificationTarget, type VerifyRoom } from '@repo/types';
 
 import { db } from '../../db';
 import { withDeadline } from '../../shared/deadline';
 import { Env } from '../../shared/env';
 import { $$drawingService } from '../drawings/drawing.service';
+import { $$entityService } from '../drawings/entity.service';
 import { readRoomEvidence } from '../processing/inference-artifacts';
 import { $$inferenceService } from './inference.service';
 import { verifyEvidence } from './verification';
@@ -82,7 +83,7 @@ async function verifyRoom({ input, ownerId, signal }: { input: VerifyRoom; owner
                 const { bytes, tokens } = await readRoomEvidence(blueprint, input.roomId, signal);
                 const images = await roomViews({ bytes, geometry: room.geometry, width, height });
                 const result = await verifyEvidence(mode, room.class, images, tokens, signal);
-                return RoomVerificationZod.parse({ ...input, ...result });
+                return RoomVerificationZod.parse({ ...input, ...result, runId: run._id.toHexString() });
             },
         });
         run.result = result;
@@ -94,4 +95,24 @@ async function verifyRoom({ input, ownerId, signal }: { input: VerifyRoom; owner
     }
 }
 
-export const $$verificationService = { settings, setMode, verifyRoom } as const;
+async function reviewRoom({ input, ownerId }: { input: ReviewRoom; ownerId: string }) {
+    const result = await db.verification.latest({ ownerId, target: input });
+    if (!result || result.runId !== input.runId || result.decision.type !== 'suggest') {
+        throw new TRPCError({ code: 'CONFLICT', message: 'This suggestion is no longer current. Refresh and retry.' });
+    }
+    const suggestion = result.decision.class;
+    return $$entityService.updateEntityClass({
+        ownerId,
+        input: {
+            id: input.id,
+            blueprintId: input.blueprintId,
+            revision: input.revision,
+            entityId: input.roomId,
+            kind: 'room',
+            class: input.action === 'accept' ? suggestion : result.originalClass,
+        },
+        review: { runId: result.runId, provider: result.provider, suggestion, action: input.action },
+    });
+}
+
+export const $$verificationService = { settings, setMode, verifyRoom, reviewRoom } as const;

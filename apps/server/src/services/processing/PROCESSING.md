@@ -117,6 +117,16 @@ The response includes the original class, revision, model, evidence category
 and a decision of `suggest`, `confirm` or `abstain`. This operation never updates
 the layout. Discard a result if its revision is stale.
 
+The sheet progress view compares retained CubiCasa detections from
+`layout.source.prediction` with current room and fixture classes. PaddleOCR
+shows the saved tokens and their target IDs. Opening either view runs no inference.
+
+`drawings.reviewRoom({ id, blueprintId, roomId, revision, runId, action })`
+accepts or rejects the latest successful suggestion for that room and revision.
+The server resolves the class from the saved run. It records `lastReview` and
+the updated layout in one revision-checked write. Rejection keeps the current
+class. A new check never clears the last review or applies a change by itself.
+
 Both providers answer the same two choice questions. The response includes
 the selected `use` and `basis` even on abstention, plus the full
 distributions in `probabilities.use` and `probabilities.basis`.
