@@ -8,8 +8,8 @@ from unittest.mock import patch
 
 import httpx
 from fastapi.testclient import TestClient
+from main import application
 from PIL import Image
-from service import application
 
 
 class Contract(unittest.TestCase):
@@ -20,7 +20,7 @@ class Contract(unittest.TestCase):
         stack.enter_context(patch.dict(os.environ, {"INFERENCE_API_KEY": key}, clear=True))
         self.client = stack.enter_context(TestClient(application, headers={"X-API-Key": key}))
         self.post = stack.enter_context(
-            patch("clients.workers.httpx.Client")
+            patch("adapters.workers.httpx.Client")
         ).return_value.__enter__.return_value.post
         png = io.BytesIO()
         Image.new("RGB", (100, 100)).save(png, "PNG")

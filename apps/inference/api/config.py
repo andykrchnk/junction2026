@@ -1,6 +1,8 @@
 import os
 from dataclasses import dataclass
 
+MAX_BYTES = 25 * 1024 * 1024
+
 
 @dataclass(frozen=True)
 class Settings:

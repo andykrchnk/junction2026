@@ -2,7 +2,7 @@
 
 import logging
 
-from schemas import DecisionInput
+from schemas.decisions import DecisionInput
 
 logger = logging.getLogger("uvicorn.error")
 

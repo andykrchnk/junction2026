@@ -1,29 +1,10 @@
-"""Authenticated inference API and process-scoped inference resources."""
-
-import asyncio
 import hmac
-from contextlib import asynccontextmanager
 
-from config import Settings
-from decision_service import decision_runtime
-from fastapi import FastAPI
+from config import MAX_BYTES
 from fastapi.responses import JSONResponse
-from routes import MAX_BYTES, router
 
 
-@asynccontextmanager
-async def lifespan(app):
-    app.state.settings = Settings.load()
-    app.state.capacity = asyncio.Semaphore(app.state.settings.concurrency)
-    async with decision_runtime(app.state.settings.decision_model_path) as decide:
-        app.state.decide = decide
-        yield
-
-
-app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
-
-
-class Boundary:
+class AuthenticationMiddleware:
     """Authenticate and limit actual body bytes before multipart parsing/spooling."""
 
     def __init__(self, application):
@@ -64,7 +45,3 @@ class Boundary:
 
             return await self.application(scope, replay, send)
         return await self.application(scope, receive, send)
-
-
-app.include_router(router)
-application = Boundary(app)

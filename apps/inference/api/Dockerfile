@@ -5,4 +5,4 @@ COPY api/requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY api/ .
 COPY cubicasa/model/segmentation_net.py /app/source_taxonomy.py
-CMD ["uvicorn", "service:application", "--host", "0.0.0.0", "--port", "8002", "--workers", "1"]
+CMD ["uvicorn", "main:application", "--host", "0.0.0.0", "--port", "8002", "--workers", "1"]

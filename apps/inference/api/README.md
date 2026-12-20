@@ -7,10 +7,12 @@ decoded GeoJSON, normalized shape IDs and fixture-to-room distances in pixels.
 Null entries preserve indices for unusable polygons. The TypeScript server
 selects layout objects and applies the proximity threshold.
 
-The API starts in `service.py`. `routes.py` handles HTTP and backpressure,
-`schemas.py` validates inputs and worker responses, and `predictions.py` handles
-image normalization and coordinate checks. `decision_service.py` schedules MLX
-work on a single thread. Only `adapters/mlx_adapter.py` imports the MLX SDK.
+`main.py` loads settings, starts the decision runtime and registers the routes.
+Authentication and body limits run before upload parsing. The routes validate
+requests and map errors to HTTP responses. The services handle geometry, OCR
+and decisions using the Pydantic contracts in `schemas/`. CubiCasa and PaddleOCR
+share the HTTP adapter in `adapters/workers.py`. Only `adapters/mlx.py` imports
+the MLX Decision SDK.
 
 ## Local decisions
 

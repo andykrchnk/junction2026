@@ -46,7 +46,7 @@ def serve():
                     interpreter or python(name),
                     "-m",
                     "uvicorn",
-                    "service:app" if worker else "service:application",
+                    "service:app" if worker else "main:application",
                     "--host",
                     "127.0.0.1",
                     "--port",

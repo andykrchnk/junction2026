@@ -6,8 +6,8 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from adapters.mlx_adapter import load_model, predict
-from schemas import DecisionInput
+from adapters.mlx import load_model, predict
+from schemas.decisions import DecisionInput
 
 logger = logging.getLogger("uvicorn.error")
 
@@ -17,7 +17,7 @@ class DecisionBusy(Exception):
 
 
 @asynccontextmanager
-async def decision_runtime(path):
+async def decision_runtime(path: str):
     if not path:
         yield None
         return
