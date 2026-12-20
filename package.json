@@ -5,6 +5,8 @@
         "build": "turbo run build",
         "dev": "node scripts/dev.mjs",
         "dev:down": "docker compose down",
+        "test": "bun test ./apps/server/test ./packages/types/test",
+        "test:integration": "docker compose up -d --wait --wait-timeout 120 mongo && RUN_DRAWING_TESTS=local pnpm test",
         "lint": "turbo run lint",
         "format": "prettier --write .",
         "check-types": "turbo run check-types",

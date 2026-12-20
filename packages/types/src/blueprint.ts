@@ -169,6 +169,7 @@ const ReviewActionZod = z.enum(['accept', 'reject']);
 export const RoomUseZod = ProcessingPredictionZod.shape.rooms.element.shape.class.exclude(['Background', 'Wall', 'Railing', 'Undefined']);
 export const LayoutRoomZod = ProcessingPredictionZod.shape.rooms.element.extend({
     enrichment: EntityEnrichmentZod,
+    // Earlier manual edits stored a missing review as BSON null.
     lastReview: z
         .object({
             runId: MongoIdZod,
@@ -176,7 +177,7 @@ export const LayoutRoomZod = ProcessingPredictionZod.shape.rooms.element.extend(
             suggestion: RoomUseZod,
             action: ReviewActionZod,
         })
-        .optional(),
+        .nullish(),
 });
 export const LayoutFixtureZod = ProcessingPredictionZod.shape.fixtures.element.omit({ room_ids: true }).extend({
     roomIds: ProcessingPredictionZod.shape.fixtures.element.shape.room_ids,

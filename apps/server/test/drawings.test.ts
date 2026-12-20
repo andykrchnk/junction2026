@@ -5,13 +5,17 @@ import mongoose from 'mongoose';
 import { PDFDocument } from 'pdf-lib';
 import type { z } from 'zod';
 
-import { BlueprintZod, type Drawing, type DrawingNoteZod, type StructuredAnswerZod } from '@repo/types';
+import { localMongoUri } from '@repo/config';
+import { BlueprintZod, type Drawing, type DrawingNoteZod, RoomEvidenceZod, RoomUseChoiceZod, type StructuredAnswerZod } from '@repo/types';
 
 import type { TRPCContext } from '../src/shared/trpc';
 import type { drawingRouter } from '../src/trpc/routers/drawing.router';
 
 // Opt-in MongoDB integration tests: only use a unique disposable database.
-const enabled = Boolean(process.env.MONGODB_URI && process.env.RUN_DRAWING_TESTS);
+const runMode = process.env.RUN_DRAWING_TESTS;
+const enabled = runMode === 'local' || runMode === '1';
+if (runMode === 'local') process.env.MONGODB_URI = localMongoUri;
+if (enabled && !process.env.MONGODB_URI) throw new Error('MongoDB integration tests require MONGODB_URI. Run pnpm test:integration.');
 const suite = enabled ? test : test.skip;
 if (enabled) {
     process.env.MONGODB_DB_NAME = `junction_poc_test_${crypto.randomUUID().replaceAll('-', '')}`;
@@ -38,6 +42,15 @@ const runMock = mock(async (agent: { instructions: unknown }, input: unknown, op
     return { finalOutput: response };
 });
 mock.module('@openai/agents', () => ({ ...sdk, run: runMock }));
+function choice<T extends string>(options: readonly T[], selected: NoInfer<T>) {
+    return { type: 'choice', choice: selected, probabilities: Object.fromEntries(options.map((option) => [option, Number(option === selected)])) };
+}
+const answers = { use: choice(RoomUseChoiceZod.options, 'Kitchen'), basis: choice(RoomEvidenceZod.options, 'printed_label') };
+const localDecision = mock(async ({ schema }: { state: string; images: Buffer[]; schema: z.ZodType }) => schema.parse({ model: 'pplx-decider-flash-v1.2', answers }));
+const cloudDecision = mock(async () => ({ answers }));
+mock.module('../src/services/inference/inference.service', () => ({ $$inferenceService: { localReady: async () => true, decide: localDecision } }));
+mock.module('ai', () => ({ experimental_decide: cloudDecision }));
+
 const context: TRPCContext = {
     authUser: { id: 'identity', email: 'poc@example.test' },
     session: { id: 'login', userId: 'identity', token: 'test', createdAt: new Date(), updatedAt: new Date(), expiresAt: new Date(Date.now() + 100000) },
@@ -88,6 +101,11 @@ const drawingFixture = (): Drawing => ({
 
 let caller: ReturnType<(typeof drawingRouter)['createCaller']>;
 let files: Hono<{ Variables: TRPCContext }>;
+async function createVerificationDrawing() {
+    const { verificationFixture } = await import('./verification-fixture');
+    return verificationFixture(context);
+}
+
 async function createReadyDrawing() {
     const { DrawingModel } = await import('../src/db/drawing.schema');
     const drawing = await caller.create();
@@ -282,4 +300,92 @@ suite('invalid answer output is rejected before saving an answer', async () => {
         code: 'INTERNAL_SERVER_ERROR',
     });
     expect((await caller.get({ id: drawingId })).messages.at(-1)?.answer).toBeNull();
+});
+
+suite('room verification defaults to off and never falls back to OpenAI', async () => {
+    const { caller, target } = await createVerificationDrawing();
+    const cloudCalls = cloudDecision.mock.calls.length;
+    expect(await caller.verificationSettings(target)).toMatchObject({ mode: 'off', latest: null });
+    await expect(caller.verifyRoom({ ...target, provider: 'local' })).rejects.toMatchObject({ code: 'PRECONDITION_FAILED' });
+    await caller.setVerificationMode('local');
+    await expect(caller.verifyRoom({ ...target, provider: 'openai' })).rejects.toMatchObject({ code: 'PRECONDITION_FAILED' });
+    localDecision.mockRejectedValueOnce(new Error('Local model unavailable'));
+    await expect(caller.verifyRoom({ ...target, provider: 'local' })).rejects.toMatchObject({ code: 'INTERNAL_SERVER_ERROR' });
+    expect(cloudDecision.mock.calls).toHaveLength(cloudCalls);
+    expect(await caller.verificationSettings(target)).toMatchObject({ mode: 'local', latest: null });
+});
+
+suite('accepting a local suggestion updates the current class and preserves source evidence', async () => {
+    const { caller, target } = await createVerificationDrawing();
+    await caller.setVerificationMode('local');
+    const result = await caller.verifyRoom({ ...target, provider: 'local' });
+    expect(result).toMatchObject({ provider: 'local', originalClass: 'Bath', decision: { type: 'suggest', class: 'Kitchen' } });
+    const evidence = localDecision.mock.calls.at(-1)?.[0];
+    expect(evidence?.images).toHaveLength(3);
+    expect(evidence?.state).toContain('KITCHEN');
+    expect(evidence?.state).not.toContain('OTHER ROOM');
+    expect((await caller.get({ id: target.id })).blueprints[0].layout?.rooms[0].class).toBe('Bath');
+    await caller.setVerificationMode('openai');
+    expect((await caller.verificationSettings(target)).latest).toEqual(result);
+    const review = { ...target, runId: result.runId, action: 'accept' } as const;
+    await caller.reviewRoom(review);
+    const { layout } = (await caller.get({ id: target.id })).blueprints[0];
+    expect(layout?.revision).not.toBe(target.revision);
+    expect(layout?.source.prediction.rooms[0].class).toBe('Bath');
+    expect(layout?.rooms[0]).toMatchObject({ class: 'Kitchen', lastReview: { action: 'accept', provider: 'local', runId: result.runId, suggestion: 'Kitchen' } });
+    await expect(caller.reviewRoom({ ...review, action: 'reject' })).rejects.toMatchObject({ code: 'CONFLICT' });
+});
+
+suite('rejecting an OpenAI suggestion keeps the class and records the choice across reruns', async () => {
+    const { caller, target } = await createVerificationDrawing();
+    await caller.setVerificationMode('openai');
+    const check = await caller.verifyRoom({ ...target, provider: 'openai' });
+    const reviewed = await caller.reviewRoom({ ...target, action: 'reject', runId: check.runId });
+    const layout = reviewed.blueprints[0].layout;
+    if (!layout) throw new Error('Review removed the layout');
+    const next = await caller.verifyRoom({ ...target, revision: layout.revision, provider: 'openai' });
+    expect(next.runId).not.toBe(check.runId);
+    expect(next.originalClass).toBe('Bath');
+    expect((await caller.get({ id: target.id })).blueprints[0].layout?.rooms[0]).toMatchObject({
+        class: 'Bath',
+        lastReview: { action: 'reject', provider: 'openai', suggestion: 'Kitchen', runId: check.runId },
+    });
+});
+
+suite('review rejects another owner, a superseded run and a stale layout', async () => {
+    const { caller: owner, target } = await createVerificationDrawing();
+    await owner.setVerificationMode('local');
+    const first = await owner.verifyRoom({ ...target, provider: 'local' });
+    const latest = await owner.verifyRoom({ ...target, provider: 'local' });
+    const review = { ...target, action: 'accept', runId: latest.runId } as const;
+    await expect(caller.reviewRoom(review)).rejects.toMatchObject({ code: 'CONFLICT' });
+    await expect(owner.reviewRoom({ ...review, runId: first.runId })).rejects.toMatchObject({ code: 'CONFLICT' });
+    await owner.updateEntityClass({ id: target.id, blueprintId: target.blueprintId, revision: target.revision, entityId: target.roomId, kind: 'room', class: 'Bedroom' });
+    await expect(owner.reviewRoom(review)).rejects.toMatchObject({ code: 'CONFLICT' });
+    const room = (await owner.get({ id: target.id })).blueprints[0].layout?.rooms[0];
+    expect(room?.class).toBe('Bedroom');
+    expect(room?.lastReview).toBeUndefined();
+});
+
+suite('manual corrections with a stored null review remain readable', async () => {
+    const { DrawingModel } = await import('../src/db/drawing.schema');
+    const { caller, target } = await createVerificationDrawing();
+    await DrawingModel.updateOne({ _id: target.id }, { $set: { 'blueprints.0.layout.rooms.0.lastReview': null } });
+    const drawing = await caller.get({ id: target.id });
+    expect(drawing.blueprints[0].layout?.rooms[0]).toMatchObject({ class: 'Bath', lastReview: null });
+});
+
+suite('confirmations and abstentions cannot be applied as suggestions', async () => {
+    const { caller, target } = await createVerificationDrawing();
+    await caller.setVerificationMode('openai');
+    for (const [use, type] of [
+        ['Bath', 'confirm'],
+        ['unknown', 'abstain'],
+    ] as const) {
+        cloudDecision.mockResolvedValueOnce({ answers: { ...answers, use: choice(RoomUseChoiceZod.options, use) } });
+        const result = await caller.verifyRoom({ ...target, provider: 'openai' });
+        expect(result.decision.type).toBe(type);
+        await expect(caller.reviewRoom({ ...target, runId: result.runId, action: 'accept' })).rejects.toMatchObject({ code: 'CONFLICT' });
+    }
+    expect((await caller.get({ id: target.id })).blueprints[0].layout?.revision).toBe(target.revision);
 });
