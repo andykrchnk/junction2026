@@ -5,8 +5,7 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY apps ./apps
 COPY packages ./packages
 RUN pnpm install --frozen-lockfile
-ARG VITE_API_URL
-ENV VITE_API_URL=$VITE_API_URL
+ARG PIRTO_ENV=prod
 ARG VITE_TLDRAW_LICENSE_KEY
 ENV VITE_TLDRAW_LICENSE_KEY=$VITE_TLDRAW_LICENSE_KEY
 RUN pnpm --filter @repo/app build

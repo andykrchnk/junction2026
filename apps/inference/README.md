@@ -42,7 +42,7 @@ curl -fsS http://127.0.0.1:8002/health/ready
 (
     . .local/inference/local.env
     for stage in geometry ocr; do
-        curl -fsS "$INFERENCE_BASE_URL/v1/$stage" -H "X-API-Key: $INFERENCE_API_KEY" -F image=@drawing.png
+        curl -fsS "http://127.0.0.1:8002/v1/$stage" -H "X-API-Key: $INFERENCE_API_KEY" -F image=@drawing.png
     done
 )
 ```

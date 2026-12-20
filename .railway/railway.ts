@@ -7,15 +7,7 @@ const restart = { restartPolicyType: 'ON_FAILURE', restartPolicyMaxRetries: 10 }
 const appBuild = {
     builder: 'DOCKERFILE',
     dockerfilePath: 'apps/app/Dockerfile.railway',
-    watchPatterns: [
-        'apps/app/**',
-        'apps/server/src/trpc/**',
-        'apps/server/src/shared/trpc.ts',
-        'packages/**',
-        'package.json',
-        'pnpm-lock.yaml',
-        'pnpm-workspace.yaml',
-    ],
+    watchPatterns: ['apps/app/**', 'apps/server/src/trpc/**', 'apps/server/src/shared/trpc.ts', 'packages/**', 'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml'],
 } satisfies BuildConfig;
 const serverBuild = {
     builder: 'DOCKERFILE',
@@ -23,14 +15,14 @@ const serverBuild = {
     watchPatterns: ['apps/server/**', 'packages/**', 'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml'],
 } satisfies BuildConfig;
 
-export default defineRailway((context) => {
+export default defineRailway(() => {
     const source = github('andykrchnk/junction2026', { branch: 'master', checkSuites: true });
     const app = service('@repo/app', {
         source,
         build: appBuild,
         deploy: { ...restart, healthcheckPath: '/' },
         replicas: { [region]: 1 },
-        env: { PORT: '8080', VITE_API_URL: context.shared.API_URL, VITE_TLDRAW_LICENSE_KEY: preserve() },
+        env: { PIRTO_ENV: 'prod', PORT: '8080', VITE_TLDRAW_LICENSE_KEY: preserve() },
     });
     const server = service('@repo/server', {
         source,
@@ -39,15 +31,13 @@ export default defineRailway((context) => {
         replicas: { [region]: 1 },
         env: {
             OPENAI_API_KEY: preserve(),
-            INFERENCE_BASE_URL: preserve(),
             INFERENCE_API_KEY: preserve(),
             INFERENCE_TIMEOUT_MS: preserve(),
             DRAWING_PROCESSING_CONCURRENCY: '15',
             DRAWING_OPENAI_CONCURRENCY: '18',
+            PIRTO_ENV: 'prod',
             NODE_ENV: 'production',
             PORT: '8080',
-            APP_ORIGIN: context.shared.APP_ORIGIN,
-            BETTER_AUTH_URL: context.shared.API_URL,
             BETTER_AUTH_SECRET: preserve(),
             ALLOW_SIGNUP: preserve(),
             MONGODB_URI: preserve(),

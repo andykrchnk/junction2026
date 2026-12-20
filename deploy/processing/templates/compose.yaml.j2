@@ -8,8 +8,6 @@ services:
         ports: ["127.0.0.1:8002:8002"]
         env_file: {{ assets_root }}/.local/gpu-comparison/service.env
         environment:
-            CUBICASA_DETAIL_URL: http://cubicasa-detail:8001
-            PADDLEOCR_URL: http://paddleocr:8001
             PIPELINE_CONCURRENCY: ${PIPELINE_CONCURRENCY:-15}
         networks: [inference, gateway]
         restart: unless-stopped

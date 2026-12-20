@@ -1,3 +1,5 @@
+import '../shared/config';
+
 import { db } from '../db';
 import { connection } from '../db/connection';
 import { Env } from '../shared/env';

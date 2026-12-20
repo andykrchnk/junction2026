@@ -1,15 +1,18 @@
-import { betterAuth } from 'better-auth';
 import { mongodbAdapter } from '@better-auth/mongo-adapter';
+import { betterAuth } from 'better-auth';
 import { bearer } from 'better-auth/plugins';
-import { database, mongoClient } from '../db/connection';
-import { Env } from '../shared/env';
+
 import type { User } from '@repo/types';
+
+import { database, mongoClient } from '../db/connection';
+import { config } from '../shared/config';
+import { Env } from '../shared/env';
 
 const auth = betterAuth({
     database: mongodbAdapter(database, { client: mongoClient }),
-    baseURL: Env.BETTER_AUTH_URL,
+    baseURL: config.API_URL,
     secret: Env.BETTER_AUTH_SECRET,
-    trustedOrigins: [Env.APP_ORIGIN],
+    trustedOrigins: [config.APP_URL],
     user: { modelName: 'betterauth-users' },
     account: { modelName: 'betterauth-accounts' },
     session: { modelName: 'betterauth-sessions', cookieCache: { enabled: false } },
