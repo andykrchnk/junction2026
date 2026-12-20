@@ -2,13 +2,6 @@ import { z } from 'zod';
 
 const EnvZod = z
     .object({
-        MLX_DECISION_API_KEY: z.preprocess(
-            (value) => (value === '' ? undefined : value),
-            z
-                .string()
-                .regex(/^[a-f0-9]{64}$/)
-                .optional(),
-        ),
         OPENAI_API_KEY: z.preprocess((value) => (value === '' ? undefined : value), z.string().min(1).optional()),
         INFERENCE_BASE_URL: z.preprocess(
             (value) => (value === '' ? undefined : value),

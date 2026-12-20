@@ -8,6 +8,7 @@ class Settings:
     geometry_url: str
     ocr_url: str
     concurrency: int
+    decision_model_path: str
 
     @classmethod
     def load(cls):
@@ -27,4 +28,5 @@ class Settings:
             os.environ.get("CUBICASA_DETAIL_URL", "http://cubicasa-detail:8001"),
             os.environ.get("PADDLEOCR_URL", "http://paddleocr:8001"),
             concurrency,
+            os.environ.get("DECISION_MODEL_PATH", ""),
         )

@@ -126,7 +126,8 @@ without applying a shared confidence threshold.
 The caller must explicitly choose `local` or `openai`. Both receive a clean
 crop, a marked crop, a resized overview of the entire sheet, the current class
 and up to 32 associated OCR tokens. Choosing OpenAI sends that evidence to the
-OpenAI Decisions API through the Vercel AI SDK. Local verification uses the
-loopback MLX worker and never falls back to OpenAI. A provider failure returns
-an error. Mixed spaces and insufficient evidence produce an abstention.
+OpenAI Decisions API through the Vercel AI SDK. Local verification calls
+`/v1/decisions` on the loopback inference gateway and never falls back to
+OpenAI. A provider failure returns an error. Mixed spaces and insufficient
+evidence produce an abstention.
 Verification is separate from automatic drawing analysis and chat.

@@ -60,20 +60,22 @@ const LocalOutputZod = z.object({
 });
 
 async function local(evidence: Evidence, signal: AbortSignal) {
-    if (!Env.MLX_DECISION_API_KEY) throw new TRPCError({ code: 'PRECONDITION_FAILED', message: 'Local verification is not configured.' });
-    const response = await fetch('http://127.0.0.1:8005/v1/systemone', {
+    const url = Env.INFERENCE_BASE_URL && new URL('/v1/decisions', Env.INFERENCE_BASE_URL);
+    if (!url || !Env.INFERENCE_API_KEY || !['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname)) {
+        throw new TRPCError({ code: 'PRECONDITION_FAILED', message: 'Local verification requires a loopback inference server.' });
+    }
+    const response = await fetch(url, {
         method: 'POST',
-        headers: { Authorization: 'Bearer ' + Env.MLX_DECISION_API_KEY, 'Content-Type': 'application/json' },
+        headers: { 'X-API-Key': Env.INFERENCE_API_KEY, 'Content-Type': 'application/json' },
         signal,
         redirect: 'error',
         body: JSON.stringify({
-            model: localModel,
             state: evidence.state,
             images: evidence.images.map((bytes) => 'data:image/png;base64,' + bytes.toString('base64')),
             questions,
         }),
     });
-    if (!response.ok || response.headers.get('X-MLX-Decision-Truncated') === 'true') {
+    if (!response.ok) {
         await response.body?.cancel();
         throw new Error('Local verification did not complete.');
     }

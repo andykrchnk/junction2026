@@ -7,6 +7,7 @@ import subprocess
 import sys
 import time
 
+from decisions.setup import GATEWAY, MODEL
 from setup_local import APP, LOCAL, python, setup
 
 
@@ -32,12 +33,12 @@ def serve():
     )
     children = []
 
-    def start(name, port, **settings):
+    def start(name, port, interpreter=None, **settings):
         worker = name != "pipeline"
         children.append(
             subprocess.Popen(
                 [
-                    python(name),
+                    interpreter or python(name),
                     "-m",
                     "uvicorn",
                     "service:app" if worker else "service:application",
@@ -73,9 +74,13 @@ def serve():
             OMP_NUM_THREADS="1",
             PADDLEOCR_WEIGHTS=str(LOCAL / "models"),
         )
+        decisions = (GATEWAY / "bin/python").is_file() and (GATEWAY / "bin/uvicorn").is_file() and MODEL.is_dir()
         start(
             "pipeline",
             8002,
+            interpreter=GATEWAY / "bin/python" if decisions else None,
+            DECISION_MODEL_PATH=str(MODEL) if decisions else "",
+            HF_HUB_OFFLINE="1",
             CUBICASA_DETAIL_URL="http://127.0.0.1:8003",
             PADDLEOCR_URL="http://127.0.0.1:8004",
             PIPELINE_CONCURRENCY="1",

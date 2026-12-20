@@ -1,8 +1,8 @@
 # Floor-plan processing
 
-The TypeScript server calls the authenticated `POST /v1/geometry` and
-`POST /v1/ocr` endpoints separately. The gateway decodes model geometry and
-returns original worker predictions.
+The TypeScript server calls `POST /v1/geometry`, `POST /v1/ocr` and the optional
+`POST /v1/decisions` through one authenticated gateway. The gateway decodes
+model geometry and returns original worker predictions.
 
 ## Local inference on Apple Silicon
 
@@ -45,16 +45,16 @@ OpenAI for subsequent analysis and chat when configured.
 
 On Apple Silicon, run `pnpm setup:decisions` once and restart `pnpm dev`.
 Setup installs [MLX Decision](https://github.com/armbues/mlx-decision) in an
-isolated Python 3.13 environment. Its Hugging Face downloader fetches the
+isolated Python 3.12 gateway environment. Its Hugging Face downloader fetches the
 [official Perplexity checkpoint](https://huggingface.co/perplexity-ai/pplx-decider-flash-v1.2)
 one shard at a time and converts it to 4-bit MLX locally. Allow about 9 GB
 of downloads and 3 GB for the finished model, plus temporary storage for a shard.
 Subsequent runs reuse the converted model.
 
-The development launcher starts MLX Decision on loopback port 8005 in offline
-mode when the model and setup key are present. The worker uses one model and requires a
-bearer token on its inference endpoints. Check `http://127.0.0.1:8005/health`
-for the loaded model. The geometry and OCR workers run independently.
+The local gateway loads MLX Decision as a Python library in offline mode.
+`POST /v1/decisions` uses the same port (8002) and `X-API-Key` as geometry
+and OCR. If the optional model cannot load, only decisions are unavailable.
+See the [gateway contract](pipeline/README.md) for request details.
 
 ## GPU deployment
 
