@@ -163,12 +163,25 @@ export const EntityEnrichmentZod = z.discriminatedUnion('type', [
     z.object({ type: z.literal('complete'), result: EntityDescriptionZod, model: z.string(), promptVersion: z.string(), updatedAt: z.string() }),
     z.object({ type: z.literal('failed'), error: z.string(), previousResult: EntityDescriptionZod.nullable().default(null) }),
 ]);
-export const LayoutRoomZod = ProcessingPredictionZod.shape.rooms.element.extend({ enrichment: EntityEnrichmentZod });
+export const VerificationModeZod = z.enum(['off', 'local', 'openai']);
+const VerificationProviderZod = VerificationModeZod.exclude(['off']);
+const ReviewActionZod = z.enum(['accept', 'reject']);
+export const RoomUseZod = ProcessingPredictionZod.shape.rooms.element.shape.class.exclude(['Background', 'Wall', 'Railing', 'Undefined']);
+export const LayoutRoomZod = ProcessingPredictionZod.shape.rooms.element.extend({
+    enrichment: EntityEnrichmentZod,
+    lastReview: z
+        .object({
+            runId: MongoIdZod,
+            provider: VerificationProviderZod,
+            suggestion: RoomUseZod,
+            action: ReviewActionZod,
+        })
+        .optional(),
+});
 export const LayoutFixtureZod = ProcessingPredictionZod.shape.fixtures.element.omit({ room_ids: true }).extend({
     roomIds: ProcessingPredictionZod.shape.fixtures.element.shape.room_ids,
     enrichment: EntityEnrichmentZod,
 });
-export const VerificationModeZod = z.enum(['off', 'local', 'openai']);
 export type VerificationMode = z.infer<typeof VerificationModeZod>;
 export const VerificationTargetZod = z.object({
     id: MongoIdZod,
@@ -178,11 +191,12 @@ export const VerificationTargetZod = z.object({
 });
 export type VerificationTarget = z.infer<typeof VerificationTargetZod>;
 export const VerifyRoomZod = VerificationTargetZod.extend({
-    provider: VerificationModeZod.exclude(['off']),
+    provider: VerificationProviderZod,
 });
 export type VerifyRoom = z.infer<typeof VerifyRoomZod>;
 
-export const RoomUseZod = LayoutRoomZod.shape.class.exclude(['Background', 'Wall', 'Railing', 'Undefined']);
+export const ReviewRoomZod = VerificationTargetZod.extend({ runId: MongoIdZod, action: ReviewActionZod });
+export type ReviewRoom = z.infer<typeof ReviewRoomZod>;
 export const RoomUseChoiceZod = z.enum([...RoomUseZod.options, 'unknown', 'mixed']);
 export const RoomEvidenceZod = z.enum(['printed_label', 'visual_context', 'both', 'insufficient', 'mixed']);
 const ProbabilityZod = z.number().min(0).max(1);
@@ -191,6 +205,7 @@ export const RoomProbabilitiesZod = z.object({
     basis: z.record(RoomEvidenceZod, ProbabilityZod),
 });
 export const RoomVerificationZod = VerifyRoomZod.extend({
+    runId: MongoIdZod,
     model: z.string().min(1),
     originalClass: LayoutRoomZod.shape.class,
     use: RoomUseChoiceZod,

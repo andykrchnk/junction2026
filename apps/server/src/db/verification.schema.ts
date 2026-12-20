@@ -27,7 +27,7 @@ export const VerificationModel = connection.modelNames().includes('Verification'
 export async function latest({ ownerId, target }: { ownerId: string; target: VerificationTarget }) {
     const { id, blueprintId, roomId, revision } = target;
     const run = await VerificationModel.findOne({ ownerId, drawingId: id, blueprintId, roomId, revision, result: { $ne: null } })
-        .sort({ startedAt: -1 })
+        .sort({ startedAt: -1, _id: -1 })
         .lean();
-    return run ? RoomVerificationZod.parse(run.result) : null;
+    return run ? RoomVerificationZod.parse({ ...run.result, runId: run._id.toHexString() }) : null;
 }

@@ -4,15 +4,24 @@ import { useEffect, useState } from 'react';
 import { Button } from '@repo/design-system/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@repo/design-system/components/ui/dialog';
 import { Check, RefreshCw } from '@repo/design-system/lib/icons-remix';
-import { VerificationModeZod, type VerificationTarget } from '@repo/types';
+import { type Blueprint, VerificationModeZod, type VerificationTarget } from '@repo/types';
 
+import { OcrEvidence } from './evidence';
 import { createVerificationModel } from './model';
 
 const labels = { off: 'Off', local: 'Local', openai: 'OpenAI' };
 
-export function VerificationDialog({ target, label, onClose }: Readonly<{ target: VerificationTarget; label: string; onClose: () => void }>) {
+const basisLabels = {
+    printed_label: 'Printed label',
+    visual_context: 'Visual context',
+    both: 'Label and visual context',
+    insufficient: 'Insufficient evidence',
+    mixed: 'Mixed spaces',
+};
+
+export function VerificationDialog({ blueprint, target, label, onClose }: Readonly<{ blueprint: Blueprint; target: VerificationTarget; label: string; onClose: () => void }>) {
     const [model] = useState(() => createVerificationModel(target));
-    const { settings, error, pending, provider, running, saving, refresh, modeSelected, verify } = useUnit({
+    const { settings, error, pending, provider, running, saving, refresh, modeSelected, verify, review, reviewing } = useUnit({
         settings: model.$settings,
         error: model.$error,
         pending: model.$pending,
@@ -22,13 +31,18 @@ export function VerificationDialog({ target, label, onClose }: Readonly<{ target
         refresh: model.refresh,
         modeSelected: model.modeSelected,
         verify: model.verify,
+        review: model.review,
+        reviewing: model.$reviewing,
     });
     useEffect(() => {
         refresh();
     }, [refresh]);
     const result = settings?.latest;
     const unavailable = settings && { off: false, local: !settings.localReady, openai: !settings.openaiConfigured };
-    const refreshing = pending && !running && !saving;
+    const refreshing = pending && !running && !saving && !reviewing;
+    const original = blueprint.layout?.source.prediction.rooms.find((room) => room.id === target.roomId);
+    const previous = blueprint.layout?.rooms.find((room) => room.id === target.roomId)?.lastReview;
+    const suggestion = result?.decision.type === 'suggest' ? result.decision.class : null;
     return (
         <Dialog
             open
@@ -49,6 +63,38 @@ export function VerificationDialog({ target, label, onClose }: Readonly<{ target
                                 : labels[result.provider] + ' could not classify this room'}
                     </DialogDescription>
                 </DialogHeader>
+                <dl className="mb-4 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-xs">
+                    <dt className="text-muted-foreground">CubiCasa</dt>
+                    <dd>{original ? original.class + ' · ' + Math.round(original.confidence * 100) + '%' : 'Unavailable'}</dd>
+                    <dt className="text-muted-foreground">PaddleOCR</dt>
+                    <dd className="max-h-20 min-w-0 overflow-y-auto">
+                        <OcrEvidence drawingId={target.id} blueprint={blueprint} roomId={target.roomId} />
+                    </dd>
+                    {previous && (
+                        <>
+                            <dt className="text-muted-foreground">Last review</dt>
+                            <dd>
+                                {previous.action === 'accept' ? 'Accepted' : 'Rejected'} {previous.suggestion} · {labels[previous.provider]}
+                            </dd>
+                        </>
+                    )}
+                    {result && (
+                        <>
+                            <dt className="text-muted-foreground">Evidence</dt>
+                            <dd>{basisLabels[result.basis]}</dd>
+                        </>
+                    )}
+                </dl>
+                {result && suggestion && (
+                    <div className="mb-4 flex gap-2">
+                        <Button disabled={pending} className="flex-1" onClick={() => review({ runId: result.runId, action: 'accept' })}>
+                            Accept {suggestion}
+                        </Button>
+                        <Button disabled={pending} variant="secondary" onClick={() => review({ runId: result.runId, action: 'reject' })}>
+                            Reject
+                        </Button>
+                    </div>
+                )}
                 {settings && unavailable && (
                     <fieldset disabled={pending}>
                         <legend className="mb-2 text-xs font-medium">Default provider</legend>
@@ -89,7 +135,7 @@ export function VerificationDialog({ target, label, onClose }: Readonly<{ target
                     <Button variant="ghost" size="icon" aria-label="Refresh providers" title="Refresh providers" loading={refreshing} disabled={pending} onClick={() => refresh()}>
                         <RefreshCw />
                     </Button>
-                    <Button disabled={!provider} loading={running || saving} onClick={() => verify()}>
+                    <Button variant={suggestion ? 'ghost' : 'primary'} disabled={!provider} loading={running || saving} onClick={() => verify()}>
                         {saving ? 'Saving' : running ? 'Verifying' : result ? 'Verify again' : 'Verify room'}
                     </Button>
                 </div>

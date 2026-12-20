@@ -1,22 +1,17 @@
-import { getDetectedObjectColor, hasDetailedEntityDescription, type Blueprint, type Drawing, type LayoutRoom, type LayoutFixture } from '@repo/types';
-import { useEffect, useState } from 'react';
 import { useUnit } from 'effector-react';
+import { useEffect, useState } from 'react';
+
 import { BrandLogo } from '@repo/design-system/components/ui/brand-logo';
 import { Button } from '@repo/design-system/components/ui/button';
-import {
-    Trace,
-    TraceLine,
-    TraceTitle,
-    TraceIcon,
-    TraceCollapsible,
-    TraceCollapsibleTrigger,
-    TraceCollapsibleContent,
-} from '@repo/design-system/components/ui/trace';
+import { Trace, TraceCollapsible, TraceCollapsibleContent, TraceCollapsibleTrigger, TraceIcon, TraceLine, TraceTitle } from '@repo/design-system/components/ui/trace';
+import { type Blueprint, type Drawing, getDetectedObjectColor, hasDetailedEntityDescription, type LayoutFixture, type LayoutRoom } from '@repo/types';
+
+import { DrawingNotes } from './drawing-notes';
+import { DrawingScale } from './drawing-scale';
 import { layerObjects } from './layout';
 import { $$drawings } from './model';
 import { ProgressStep } from './progress-step';
-import { DrawingScale } from './drawing-scale';
-import { DrawingNotes } from './drawing-notes';
+import { PredictionEvidence } from './verification/evidence';
 type LayerObject = ReturnType<typeof layerObjects>[number];
 
 const stageLabels = {
@@ -45,17 +40,7 @@ function ObjectProgress({
         <ProgressStep
             title={object.name}
             status={status}
-            detail={
-                reviewed
-                    ? 'Reviewed'
-                    : enrichment.type === 'failed'
-                      ? 'Retry needed'
-                      : running
-                        ? 'Reviewing…'
-                        : enrichment.type === 'complete'
-                          ? 'Needs review'
-                          : 'Waiting'
-            }
+            detail={reviewed ? 'Reviewed' : enrichment.type === 'failed' ? 'Retry needed' : running ? 'Reviewing…' : enrichment.type === 'complete' ? 'Needs review' : 'Waiting'}
             icon={<span className="size-2 shrink-0" style={{ backgroundColor: getDetectedObjectColor(object.property) }} />}
         >
             <p>
@@ -67,7 +52,7 @@ function ObjectProgress({
                         ? 'Reading this object’s drawing context…'
                         : 'Waiting for review.'}
             </p>
-            <Button size="sm" variant="ghost" disabled={blueprint.attachment.hiddenFromCanvas} onClick={onSelect}>
+            <Button size="compact" variant="ghost" disabled={blueprint.attachment.hiddenFromCanvas} onClick={onSelect}>
                 {blueprint.attachment.hiddenFromCanvas ? 'Hidden from canvas' : 'Show on drawing'}
             </Button>
         </ProgressStep>
@@ -106,7 +91,7 @@ function BlueprintProgress({
                         Sheet {blueprint.pageNumber} · {busy ? 'Page rejected — continuing' : 'Page rejected'}
                     </TraceTitle>
                 </TraceLine>
-                <p className="text-xs text-destructive">{status.error}</p>
+                <p className="text-destructive text-xs">{status.error}</p>
             </Trace>
         );
 
@@ -129,7 +114,9 @@ function BlueprintProgress({
                     {startedAt && <span className="ml-2 tabular-nums">{elapsedTime(now - Date.parse(startedAt))}</span>}
                 </TraceTitle>
             </TraceLine>
-            {!blueprint.layout && <p className="text-xs">Waiting for room and fixture detection.</p>}
+            {!blueprint.layout && !blueprint.inference && status.type !== 'not_configured' && !failed && (
+                <p className="text-muted-foreground text-xs">CubiCasa · {status.type === 'processing' ? 'Detecting rooms and fixtures…' : 'Queued'}</p>
+            )}
             {activity && activity.history.length > 0 && (
                 <ProgressStep title="Completed steps" status={undefined} detail={`${activity.history.length}`}>
                     <Trace aria-label={`Completed steps for sheet ${blueprint.pageNumber}`}>
@@ -137,7 +124,7 @@ function BlueprintProgress({
                             <TraceLine key={`${entry.startedAt}-${index}`}>
                                 <TraceTitle>
                                     {entry.step}
-                                    <span className="ml-2 tabular-nums text-xs">{elapsedTime(Date.parse(entry.finishedAt) - Date.parse(entry.startedAt))}</span>
+                                    <span className="ml-2 text-xs tabular-nums">{elapsedTime(Date.parse(entry.finishedAt) - Date.parse(entry.startedAt))}</span>
                                 </TraceTitle>
                             </TraceLine>
                         ))}
@@ -151,6 +138,7 @@ function BlueprintProgress({
                     </TraceTitle>
                 </TraceLine>
             )}
+            <PredictionEvidence blueprint={blueprint} drawingId={drawingId} objects={objects} onSelect={onSelect} />
             <DrawingNotes blueprint={blueprint} drawingId={drawingId} busy={busy} />
             {(['room', 'icon'] as const).map((type) => {
                 const items = objects.filter((object) => object.property.type === type);
@@ -165,10 +153,7 @@ function BlueprintProgress({
                                 const memberIds = new Set(members.map((object) => object.property.id));
                                 const group = entities.filter((entity) => memberIds.has(entity.id));
                                 const complete = group.filter(hasDetailedEntityDescription).length;
-                                const running =
-                                    status.type === 'processing' &&
-                                    status.stage === 'entities' &&
-                                    group.some((entity) => entity.enrichment.type === 'processing');
+                                const running = status.type === 'processing' && status.stage === 'entities' && group.some((entity) => entity.enrichment.type === 'processing');
                                 const error = group.some((entity) => entity.enrichment.type === 'failed');
                                 return (
                                     <ProgressStep
@@ -176,21 +161,13 @@ function BlueprintProgress({
                                         title={category}
                                         status={running ? 'running' : error ? 'error' : complete === group.length ? undefined : 'pending'}
                                         detail={`${complete} / ${group.length}`}
-                                        icon={
-                                            <span className="size-2 shrink-0" style={{ backgroundColor: getDetectedObjectColor({ type, label: category }) }} />
-                                        }
+                                        icon={<span className="size-2 shrink-0" style={{ backgroundColor: getDetectedObjectColor({ type, label: category }) }} />}
                                     >
                                         <Trace>
                                             {members.map((object) => {
                                                 const entity = group.find((entity) => entity.id === object.property.id);
                                                 return entity ? (
-                                                    <ObjectProgress
-                                                        key={entity.id}
-                                                        object={object}
-                                                        entity={entity}
-                                                        blueprint={blueprint}
-                                                        onSelect={() => onSelect(object)}
-                                                    />
+                                                    <ObjectProgress key={entity.id} object={object} entity={entity} blueprint={blueprint} onSelect={() => onSelect(object)} />
                                                 ) : null;
                                             })}
                                         </Trace>
@@ -207,7 +184,7 @@ function BlueprintProgress({
             )}
             <DrawingScale blueprint={blueprint} drawingId={drawingId} busy={busy} />
             {failed && (
-                <p role="alert" className="text-xs text-destructive">
+                <p role="alert" className="text-destructive text-xs">
                     {status.error}
                 </p>
             )}
@@ -256,13 +233,12 @@ export function DrawingProgress({ drawing, busy, stage, onRetry }: Readonly<{ dr
                     </TraceCollapsibleTrigger>
                     <TraceCollapsibleContent className="space-y-4 text-sm">
                         {retrying && (
-                            <p role="status" className="text-xs text-muted-foreground">
-                                {retryAt > now ? `Retrying in ${elapsedTime(retryAt - now)}.` : 'Retrying from the saved checkpoint…'} Completed results are
-                                saved.
+                            <p role="status" className="text-muted-foreground text-xs">
+                                {retryAt > now ? `Retrying in ${elapsedTime(retryAt - now)}.` : 'Retrying from the saved checkpoint…'} Completed results are saved.
                             </p>
                         )}
                         {drawing.processing?.status === 'running' && (drawing.processing.attempts ?? 0) > 1 && (
-                            <p className="text-xs text-muted-foreground">Attempt {drawing.processing.attempts} · resuming saved results</p>
+                            <p className="text-muted-foreground text-xs">Attempt {drawing.processing.attempts} · resuming saved results</p>
                         )}
                         {blueprints.map((blueprint) => (
                             <BlueprintProgress
@@ -280,7 +256,7 @@ export function DrawingProgress({ drawing, busy, stage, onRetry }: Readonly<{ dr
                 </TraceCollapsible>
             </Trace>
             {!busy && !ready && onRetry && (
-                <Button size="sm" variant="ghost" onClick={onRetry}>
+                <Button size="compact" variant="ghost" onClick={onRetry}>
                     Retry incomplete pages
                 </Button>
             )}

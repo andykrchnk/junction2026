@@ -191,7 +191,9 @@ export function ObjectContextMenu({
                 !drawing.busy &&
                 blueprint?.id === verification.blueprintId &&
                 blueprint.layout?.revision === verification.revision &&
-                property?.id === verification.roomId && <VerificationDialog target={verification} label={property.label} onClose={() => setVerification(null)} />}
+                property?.id === verification.roomId && (
+                    <VerificationDialog blueprint={blueprint} target={verification} label={property.label} onClose={() => setVerification(null)} />
+                )}
             <PpmAdjustmentDialog model={adjustmentModel} />
         </>
     );
