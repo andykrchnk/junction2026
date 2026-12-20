@@ -3,7 +3,7 @@ services:
     pipeline:
         image: junction-pipeline:production
         build:
-            context: ./packages/processing
+            context: ./apps/inference
             dockerfile: pipeline/Dockerfile
         ports: ['127.0.0.1:8002:8002']
         env_file: ./.local/gpu-comparison/service.env
@@ -23,7 +23,7 @@ services:
     inference:
         image: junction-cubicasa:production
         build:
-            context: ./packages/processing/cubicasa
+            context: ./apps/inference/cubicasa
             target: cuda
         gpus: all
         ports: ['127.0.0.1:8001:8001']
@@ -33,7 +33,7 @@ services:
             CUBICASA_DETAIL_URL: http://cubicasa-detail:8001
             PADDLEOCR_URL: http://paddleocr:8001
         volumes:
-            - ./packages/processing/cubicasa/weights:/app/weights:ro
+            - ./apps/inference/cubicasa/weights:/app/weights:ro
         networks: [inference, gateway]
         restart: unless-stopped
     cubicasa-detail:
@@ -45,13 +45,13 @@ services:
             INFERENCE_LOCAL_MODEL: cubicasa-detail
             INFERENCE_CONCURRENCY: ${GEOMETRY_CONCURRENCY:-3}
         volumes:
-            - ./packages/processing/cubicasa/weights:/app/weights:ro
+            - ./apps/inference/cubicasa/weights:/app/weights:ro
         networks: [inference]
         restart: unless-stopped
     paddleocr:
         image: junction-paddleocr:production
         build:
-            context: ./packages/processing
+            context: ./apps/inference
             dockerfile: ocr/Dockerfile
         gpus: all
         env_file: ./.local/gpu-comparison/service.env

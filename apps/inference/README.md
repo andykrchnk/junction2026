@@ -12,8 +12,8 @@ Do not start both projects concurrently.
 From the repository root (fresh or already migrated server):
 
 ```bash
-docker compose --project-directory "$PWD" -f packages/processing/compose.yaml build inference paddleocr pipeline
-docker compose --project-directory "$PWD" -f packages/processing/compose.yaml up -d
+docker compose --project-directory "$PWD" -f apps/inference/compose.yaml build inference paddleocr pipeline
+docker compose --project-directory "$PWD" -f apps/inference/compose.yaml up -d
 ```
 
 Persistent inputs are the existing CubiCasa weights directory,
