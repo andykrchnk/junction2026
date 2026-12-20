@@ -117,10 +117,16 @@ The response includes the original class, revision, model, evidence category
 and a decision of `suggest`, `confirm` or `abstain`. This operation never updates
 the layout. Discard a result if its revision is stale.
 
+Both providers answer the same two choice questions. The response includes
+the selected `use` and `basis` even on abstention, plus the full
+distributions in `probabilities.use` and `probabilities.basis`.
+These are provider-specific estimates. The decision uses the selected answers
+without applying a shared confidence threshold.
+
 The caller must explicitly choose `local` or `openai`. Both receive a clean
 crop, a marked crop, a resized overview of the entire sheet, the current class
 and up to 32 associated OCR tokens. Choosing OpenAI sends that evidence to the
-cloud. Local verification uses the loopback MLX worker and never falls back to
-OpenAI. A provider failure returns an error. Mixed spaces and insufficient
-evidence produce an abstention. Verification is separate from automatic
-drawing analysis and chat.
+OpenAI Decisions API through the Vercel AI SDK. Local verification uses the
+loopback MLX worker and never falls back to OpenAI. A provider failure returns
+an error. Mixed spaces and insufficient evidence produce an abstention.
+Verification is separate from automatic drawing analysis and chat.
