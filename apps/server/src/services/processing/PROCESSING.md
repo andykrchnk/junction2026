@@ -123,7 +123,14 @@ distributions in `probabilities.use` and `probabilities.basis`.
 These are provider-specific estimates. The decision uses the selected answers
 without applying a shared confidence threshold.
 
-The caller must explicitly choose `local` or `openai`. Both receive a clean
+The account preference defaults to `off`. Use `drawings.setVerificationMode`
+to change it. `drawings.verificationSettings` returns the preference, local model
+readiness, OpenAI configuration and latest successful check for the owner,
+drawing, sheet, room and layout revision. The requested provider must match
+the saved preference at the start of the run. Each run records this choice
+in `verifications` before calling the provider. Later changes apply to future runs.
+
+The available providers are `local` and `openai`. Both receive a clean
 crop, a marked crop, a resized overview of the entire sheet, the current class
 and up to 32 associated OCR tokens. Choosing OpenAI sends that evidence to the
 OpenAI Decisions API through the Vercel AI SDK. Local verification calls

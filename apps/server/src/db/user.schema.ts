@@ -1,11 +1,14 @@
 import mongoose from 'mongoose';
 import { z } from 'zod';
-import { UserZod } from '@repo/types';
+
 import type { User } from '@repo/types';
+import { UserZod, VerificationModeZod } from '@repo/types';
+
 import { connection } from './connection';
 
 const schema = new mongoose.Schema(
     {
+        verificationMode: { type: String, enum: VerificationModeZod.options, default: 'off' },
         betterAuthUserId: { type: String, required: true },
         email: { type: String, required: true, trim: true, lowercase: true },
     },
@@ -15,9 +18,7 @@ schema.index({ betterAuthUserId: 1 }, { unique: true });
 schema.index({ email: 1 });
 
 type StoredUser = mongoose.InferSchemaType<typeof schema>;
-export const UserModel = connection.modelNames().includes('User')
-    ? connection.model<StoredUser>('User')
-    : connection.model<StoredUser>('User', schema, 'users');
+export const UserModel = connection.modelNames().includes('User') ? connection.model<StoredUser>('User') : connection.model<StoredUser>('User', schema, 'users');
 
 const StoredUserZod = UserZod.omit({ id: true, createdAt: true, updatedAt: true }).extend({
     _id: z.instanceof(mongoose.Types.ObjectId),

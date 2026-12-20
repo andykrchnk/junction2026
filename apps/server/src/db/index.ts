@@ -1,4 +1,4 @@
-import * as user from './user.schema';
 import * as drawing from './drawing.schema';
-
-export const db = { user, drawing };
+import * as user from './user.schema';
+import * as verification from './verification.schema';
+export const db = { user, drawing, verification };

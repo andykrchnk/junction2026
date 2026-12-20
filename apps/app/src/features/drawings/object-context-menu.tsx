@@ -1,17 +1,20 @@
-import { useState, type ReactNode } from 'react';
 import { useUnit } from 'effector-react';
-import type { Drawing } from '@repo/types';
-import { ContextMenu, ContextMenuTrigger, ContextMenuContent } from '@repo/design-system/components/ui/context-menu';
-import { MessageSquare, ScanLine, Trash2 } from '@repo/design-system/lib/icons-remix';
+import { type ReactNode, useState } from 'react';
+
+import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '@repo/design-system/components/ui/context-menu';
 import { MenuItem } from '@repo/design-system/components/ui/menu-item';
-import { DetectedElementCard } from './detected-element-card';
-import { EntityClassMenu } from './entity-class-menu';
-import { formatDetectedObjectArea } from './detected-object-tooltip';
+import { Check, MessageSquare, ScanLine, Trash2 } from '@repo/design-system/lib/icons-remix';
+import type { Drawing, VerificationTarget } from '@repo/types';
+
+import { type ObjectAnnotationContext, objectAnnotationContext } from './annotation-context';
 import type { CanvasModel } from './canvas/model';
+import { DetectedElementCard } from './detected-element-card';
+import { formatDetectedObjectArea } from './detected-object-tooltip';
+import { EntityClassMenu } from './entity-class-menu';
 import { layoutPages } from './layout';
-import { createPpmAdjustmentModel } from './ppm-adjustment-model';
 import { PpmAdjustmentDialog } from './ppm-adjustment-dialog';
-import { objectAnnotationContext, type ObjectAnnotationContext } from './annotation-context';
+import { createPpmAdjustmentModel } from './ppm-adjustment-model';
+import { VerificationDialog } from './verification/dialog';
 
 type ObjectMenuTarget = Readonly<{
     context: ObjectAnnotationContext;
@@ -39,6 +42,7 @@ export function ObjectContextMenu({
         deleteEntity: model.deleteEntityFx,
         classPending: model.$classPending,
     });
+    const [verification, setVerification] = useState<VerificationTarget | null>(null);
     const [open, setOpen] = useState(false);
     const [adjustmentModel] = useState(() => createPpmAdjustmentModel(drawing.id));
     const [menuTarget, setMenuTarget] = useState<ObjectMenuTarget | null>(null);
@@ -71,9 +75,7 @@ export function ObjectContextMenu({
     const index = page?.detectedProperties.findIndex((item) => item.id === menuTarget?.context.entityId) ?? -1;
     const property = page?.detectedProperties[index];
     const entity =
-        property?.type === 'room'
-            ? blueprint?.layout?.rooms.find((item) => item.id === property.id)
-            : blueprint?.layout?.fixtures.find((item) => item.id === property?.id);
+        property?.type === 'room' ? blueprint?.layout?.rooms.find((item) => item.id === property.id) : blueprint?.layout?.fixtures.find((item) => item.id === property?.id);
     return (
         <>
             <ContextMenu open={open && !!property} onOpenChange={setOpen}>
@@ -96,23 +98,12 @@ export function ObjectContextMenu({
                         setMenuTarget(targetFor(event.target));
                     }}
                     onKeyDown={(event) => {
-                        if (
-                            !(event.target instanceof Element) ||
-                            !event.target.closest('[data-detected-object]') ||
-                            event.target.closest('[data-comment-mode="comment"]')
-                        )
-                            return;
-                        if (
-                            event.key !== 'ContextMenu' &&
-                            !(event.shiftKey && event.key === 'F10') &&
-                            !(!event.shiftKey && (event.key === 'Enter' || event.key === ' '))
-                        )
-                            return;
+                        if (!(event.target instanceof Element) || !event.target.closest('[data-detected-object]') || event.target.closest('[data-comment-mode="comment"]')) return;
+                        if (event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10') && !(!event.shiftKey && (event.key === 'Enter' || event.key === ' '))) return;
                         event.stopPropagation();
                         const target = targetFor(event.target);
                         setMenuTarget(target);
-                        if (target && target.context.element !== null && !event.shiftKey)
-                            model.selected({ page: target.context.sheet, index: target.context.element - 1 });
+                        if (target && target.context.element !== null && !event.shiftKey) model.selected({ page: target.context.sheet, index: target.context.element - 1 });
                     }}
                 >
                     {children}
@@ -137,13 +128,7 @@ export function ObjectContextMenu({
                         }}
                     />
                     {blueprint && property && (
-                        <EntityClassMenu
-                            drawing={drawing}
-                            blueprint={blueprint}
-                            property={property}
-                            model={model}
-                            disabled={preview || drawing.busy || deleting}
-                        />
+                        <EntityClassMenu drawing={drawing} blueprint={blueprint} property={property} model={model} disabled={preview || drawing.busy || deleting} />
                     )}
                     <MenuItem
                         index={2}
@@ -151,15 +136,7 @@ export function ObjectContextMenu({
                         icon={ScanLine}
                         disabled={preview || !menuTarget || menuTarget.areaPixels === null || menuTarget.areaPixels <= 0 || drawing.busy || deleting}
                         onSelect={() => {
-                            if (
-                                menuTarget &&
-                                blueprint?.layout &&
-                                property &&
-                                menuTarget.areaPixels !== null &&
-                                menuTarget.areaPixels > 0 &&
-                                !preview &&
-                                !drawing.busy
-                            )
+                            if (menuTarget && blueprint?.layout && property && menuTarget.areaPixels !== null && menuTarget.areaPixels > 0 && !preview && !drawing.busy)
                                 adjustmentModel.targetOpened({
                                     blueprintId: menuTarget.context.blueprintId,
                                     entityId: menuTarget.context.entityId,
@@ -170,8 +147,19 @@ export function ObjectContextMenu({
                                 });
                         }}
                     />
+                    {property?.type === 'room' && blueprint?.layout && (
+                        <MenuItem
+                            index={3}
+                            label="Verify room"
+                            icon={Check}
+                            disabled={preview || drawing.busy || deleting || classPending}
+                            onSelect={() => {
+                                if (blueprint.layout) setVerification({ id: drawing.id, blueprintId: blueprint.id, revision: blueprint.layout.revision, roomId: property.id });
+                            }}
+                        />
+                    )}
                     <MenuItem
-                        index={3}
+                        index={property?.type === 'room' ? 4 : 3}
                         label={deleting ? 'Deleting…' : property?.type === 'room' ? 'Delete room' : 'Delete fixture'}
                         icon={Trash2}
                         destructive
@@ -192,12 +180,18 @@ export function ObjectContextMenu({
                         }}
                     />
                     {deleteError && deleteError.blueprintId === blueprint?.id && deleteError.entityId === property?.id && (
-                        <p role="alert" className="px-3 py-2 text-xs text-destructive">
+                        <p role="alert" className="text-destructive px-3 py-2 text-xs">
                             {deleteError.message}
                         </p>
                     )}
                 </ContextMenuContent>
             </ContextMenu>
+            {verification &&
+                !preview &&
+                !drawing.busy &&
+                blueprint?.id === verification.blueprintId &&
+                blueprint.layout?.revision === verification.revision &&
+                property?.id === verification.roomId && <VerificationDialog target={verification} label={property.label} onClose={() => setVerification(null)} />}
             <PpmAdjustmentDialog model={adjustmentModel} />
         </>
     );

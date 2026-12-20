@@ -1,11 +1,14 @@
 import { TRPCError } from '@trpc/server';
 import sharp from 'sharp';
 
-import type { ProcessingGeometry, VerifyRoom } from '@repo/types';
+import { type ProcessingGeometry, RoomVerificationZod, type VerificationMode, VerificationModeZod, type VerificationTarget, type VerifyRoom } from '@repo/types';
 
+import { db } from '../../db';
 import { withDeadline } from '../../shared/deadline';
+import { Env } from '../../shared/env';
 import { $$drawingService } from '../drawings/drawing.service';
 import { readRoomEvidence } from '../processing/inference-artifacts';
+import { $$inferenceService } from './inference.service';
 import { verifyEvidence } from './verification';
 
 async function roomViews({ bytes, geometry, width, height }: { bytes: Buffer; geometry: ProcessingGeometry; width: number; height: number }) {
@@ -34,6 +37,23 @@ async function roomViews({ bytes, geometry, width, height }: { bytes: Buffer; ge
     return [clean.data, marked, overview];
 }
 
+async function currentMode({ ownerId }: { ownerId: string }) {
+    const user = await db.user.UserModel.findById(ownerId).select('verificationMode').lean();
+    if (!user) throw new TRPCError({ code: 'UNAUTHORIZED', message: 'Sign in to continue.' });
+    return VerificationModeZod.parse(user.verificationMode ?? 'off');
+}
+
+async function settings({ ownerId, target }: { ownerId: string; target: VerificationTarget }) {
+    const [mode, localReady, latest] = await Promise.all([currentMode({ ownerId }), $$inferenceService.localReady(), db.verification.latest({ ownerId, target })]);
+    return { mode, localReady, openaiConfigured: Boolean(Env.OPENAI_API_KEY), latest };
+}
+
+async function setMode({ ownerId, mode }: { ownerId: string; mode: VerificationMode }) {
+    const result = await db.user.UserModel.updateOne({ _id: ownerId }, { $set: { verificationMode: mode } });
+    if (!result.matchedCount) throw new TRPCError({ code: 'UNAUTHORIZED', message: 'Sign in to continue.' });
+    return mode;
+}
+
 async function verifyRoom({ input, ownerId, signal }: { input: VerifyRoom; ownerId: string; signal?: AbortSignal }) {
     const drawing = await $$drawingService.get({ id: input.id, ownerId });
     const blueprint = drawing.blueprints.find((item) => item.id === input.blueprintId);
@@ -41,23 +61,37 @@ async function verifyRoom({ input, ownerId, signal }: { input: VerifyRoom; owner
     if (!blueprint?.layout || !blueprint.raster || !room) throw new TRPCError({ code: 'NOT_FOUND', message: 'Room not found.' });
     if (drawing.busy || blueprint.layout.revision !== input.revision)
         throw new TRPCError({ code: 'CONFLICT', message: 'Drawing is processing or has changed. Refresh and retry.' });
+    const mode = await currentMode({ ownerId });
+    if (mode === 'off' || mode !== input.provider)
+        throw new TRPCError({ code: 'PRECONDITION_FAILED', message: 'Verification settings changed. Refresh before verifying this room.' });
     const { width, height } = blueprint.raster;
+    const run = await db.verification.VerificationModel.create({
+        ownerId,
+        drawingId: input.id,
+        blueprintId: input.blueprintId,
+        roomId: input.roomId,
+        revision: input.revision,
+        provider: mode,
+    });
     try {
-        return await withDeadline({
+        const result = await withDeadline({
             signal: signal ?? new AbortController().signal,
             timeoutMs: 30000,
             label: 'Room verification',
             run: async (signal) => {
                 const { bytes, tokens } = await readRoomEvidence(blueprint, input.roomId, signal);
                 const images = await roomViews({ bytes, geometry: room.geometry, width, height });
-                const result = await verifyEvidence(input.provider, room.class, images, tokens, signal);
-                return { ...input, ...result };
+                const result = await verifyEvidence(mode, room.class, images, tokens, signal);
+                return RoomVerificationZod.parse({ ...input, ...result });
             },
         });
+        run.result = result;
+        await run.save();
+        return result;
     } catch (cause) {
         if (cause instanceof TRPCError) throw cause;
         throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'Room verification failed. Check the selected provider and retry.', cause });
     }
 }
 
-export const $$verificationService = { verifyRoom } as const;
+export const $$verificationService = { settings, setMode, verifyRoom } as const;

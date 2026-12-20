@@ -94,6 +94,31 @@ function predictOcr({ raster, signal }: PredictRasterParams) {
     return requestPrediction({ raster, signal, path: '/v1/ocr', schema: OcrOutputZod });
 }
 
+function localDecisionKey() {
+    const url = new URL(config.INFERENCE_URL);
+    return ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname) ? Env.INFERENCE_API_KEY : null;
+}
+
+async function localReady() {
+    const key = localDecisionKey();
+    if (!key) return false;
+    try {
+        const response = await fetch(new URL('/v1/decisions', config.INFERENCE_URL), {
+            headers: { 'X-API-Key': key },
+            signal: AbortSignal.timeout(2000),
+            redirect: 'error',
+        });
+        if (!response.ok) {
+            await response.body?.cancel();
+            return false;
+        }
+        return (await readPrediction({ response, schema: z.object({ ready: z.boolean() }) })).ready;
+    } catch {
+        // An offline or older gateway cannot advertise local decisions.
+        return false;
+    }
+}
+
 async function decide<T>({
     state,
     images,
@@ -108,12 +133,13 @@ async function decide<T>({
     schema: z.ZodType<T>;
 }) {
     const url = new URL('/v1/decisions', config.INFERENCE_URL);
-    if (!Env.INFERENCE_API_KEY || !['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname)) {
+    const key = localDecisionKey();
+    if (!key) {
         throw new TRPCError({ code: 'PRECONDITION_FAILED', message: 'Local verification requires a loopback inference server.' });
     }
     const response = await fetch(url, {
         method: 'POST',
-        headers: { 'X-API-Key': Env.INFERENCE_API_KEY, 'Content-Type': 'application/json' },
+        headers: { 'X-API-Key': key, 'Content-Type': 'application/json' },
         signal,
         redirect: 'error',
         body: JSON.stringify({
@@ -129,4 +155,4 @@ async function decide<T>({
     return readPrediction({ response, schema });
 }
 
-export const $$inferenceService = { predictGeometry, predictOcr, decide } as const;
+export const $$inferenceService = { predictGeometry, predictOcr, localReady, decide } as const;

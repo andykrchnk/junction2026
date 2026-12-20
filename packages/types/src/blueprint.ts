@@ -1,7 +1,8 @@
 import { z } from 'zod';
-import { MongoIdZod } from './mongo-id';
+
 import { ScanCommentsZod } from './comment';
-import { ProcessingPredictionZod, PredictionPageZod } from './prediction';
+import { MongoIdZod } from './mongo-id';
+import { PredictionPageZod, ProcessingPredictionZod } from './prediction';
 
 export const BoundingBoxZod = z
     .object({
@@ -119,9 +120,7 @@ export const EntityFindingsZod = z.object({
         )
         .max(80),
     furniture: z.array(EntityFindingZod).max(100),
-    relatedObjects: z
-        .array(EntityFindingZod.extend({ relationship: z.enum(['inside', 'adjacent', 'outside', 'overlapping', 'connected', 'unknown']) }))
-        .max(100),
+    relatedObjects: z.array(EntityFindingZod.extend({ relationship: z.enum(['inside', 'adjacent', 'outside', 'overlapping', 'connected', 'unknown']) })).max(100),
     markings: z
         .array(
             z.object({
@@ -147,9 +146,7 @@ const ConciseFindingZod = EntityFindingZod.extend({ description: z.string().min(
 export const EntityStructuredDescriptionZod = EntityDescriptionZod.omit({ description: true }).extend({
     name: z.string().min(1).max(60).nullable(),
     interpretedClass: z.string().min(1).max(60).nullable(),
-    attributes: z
-        .array(EntityAttributeZod.extend({ value: z.union([z.string().max(180), z.number().finite(), z.boolean()]), evidence: z.string().max(180) }))
-        .max(8),
+    attributes: z.array(EntityAttributeZod.extend({ value: z.union([z.string().max(180), z.number().finite(), z.boolean()]), evidence: z.string().max(180) })).max(8),
     evidence: z.array(z.string().max(180)).max(2),
     uncertainties: z.array(z.string().max(140)).max(2),
     details: EntityFindingsZod.extend({
@@ -157,9 +154,7 @@ export const EntityStructuredDescriptionZod = EntityDescriptionZod.omit({ descri
         doors: z.array(ConciseFindingZod.extend({ connectedRoomIds: EntityFindingsZod.shape.doors.element.shape.connectedRoomIds })).max(80),
         furniture: z.array(ConciseFindingZod).max(100),
         relatedObjects: z.array(ConciseFindingZod.extend({ relationship: EntityFindingsZod.shape.relatedObjects.element.shape.relationship })).max(100),
-        markings: z
-            .array(EntityFindingsZod.shape.markings.element.extend({ description: z.string().min(1).max(120), location: z.string().min(1).max(80) }))
-            .max(120),
+        markings: z.array(EntityFindingsZod.shape.markings.element.extend({ description: z.string().min(1).max(120), location: z.string().min(1).max(80) })).max(120),
     }),
 });
 export const EntityEnrichmentZod = z.discriminatedUnion('type', [
@@ -173,12 +168,17 @@ export const LayoutFixtureZod = ProcessingPredictionZod.shape.fixtures.element.o
     roomIds: ProcessingPredictionZod.shape.fixtures.element.shape.room_ids,
     enrichment: EntityEnrichmentZod,
 });
-export const VerifyRoomZod = z.object({
+export const VerificationModeZod = z.enum(['off', 'local', 'openai']);
+export type VerificationMode = z.infer<typeof VerificationModeZod>;
+export const VerificationTargetZod = z.object({
     id: MongoIdZod,
     blueprintId: z.string().min(1),
     revision: z.string().min(1),
     roomId: z.string().min(1),
-    provider: z.enum(['local', 'openai']),
+});
+export type VerificationTarget = z.infer<typeof VerificationTargetZod>;
+export const VerifyRoomZod = VerificationTargetZod.extend({
+    provider: VerificationModeZod.exclude(['off']),
 });
 export type VerifyRoom = z.infer<typeof VerifyRoomZod>;
 
@@ -202,6 +202,15 @@ export const RoomVerificationZod = VerifyRoomZod.extend({
         z.object({ type: z.literal('suggest'), class: RoomUseZod }),
     ]),
 });
+
+export type RoomVerification = z.infer<typeof RoomVerificationZod>;
+export const VerificationSettingsZod = z.object({
+    mode: VerificationModeZod,
+    localReady: z.boolean(),
+    openaiConfigured: z.boolean(),
+    latest: RoomVerificationZod.nullable(),
+});
+export type VerificationSettings = z.infer<typeof VerificationSettingsZod>;
 
 export const DeleteEntityZod = z.object({
     id: MongoIdZod,
@@ -257,12 +266,8 @@ export const BlueprintLayoutZod = z
                 ctx.addIssue({ code: 'custom', message: 'Object findings reference an unknown layout entity.' });
             }
             if (
-                details.windows.some(
-                    (finding) => finding.objectId !== null && (!fixtures.has(finding.objectId) || entities.get(finding.objectId)?.class !== 'Window'),
-                ) ||
-                details.doors.some(
-                    (finding) => finding.objectId !== null && (!fixtures.has(finding.objectId) || entities.get(finding.objectId)?.class !== 'Door'),
-                ) ||
+                details.windows.some((finding) => finding.objectId !== null && (!fixtures.has(finding.objectId) || entities.get(finding.objectId)?.class !== 'Window')) ||
+                details.doors.some((finding) => finding.objectId !== null && (!fixtures.has(finding.objectId) || entities.get(finding.objectId)?.class !== 'Door')) ||
                 details.furniture.some((finding) => finding.objectId !== null && !fixtures.has(finding.objectId))
             ) {
                 ctx.addIssue({ code: 'custom', message: 'Object findings reference an incompatible entity class.' });
@@ -332,10 +337,7 @@ export const BlueprintZod = z
         if ((blueprint.layout === null) !== (blueprint.raster === null)) {
             ctx.addIssue({ code: 'custom', message: 'Layout and canonical raster must be stored together.' });
         }
-        if (
-            blueprint.ppmCandidates?.some((candidate) => candidate.page !== blueprint.pageNumber) ||
-            blueprint.comments.some((comment) => comment.page !== blueprint.pageNumber)
-        ) {
+        if (blueprint.ppmCandidates?.some((candidate) => candidate.page !== blueprint.pageNumber) || blueprint.comments.some((comment) => comment.page !== blueprint.pageNumber)) {
             ctx.addIssue({ code: 'custom', message: 'Blueprint context references another page.' });
         }
         if (
@@ -359,11 +361,7 @@ export type EntityStructuredDescription = z.infer<typeof EntityStructuredDescrip
 export type EntityFindings = z.infer<typeof EntityFindingsZod>;
 export const ENTITY_ENRICHMENT_PROMPT_VERSION = 'blueprint-entities-v3';
 export function hasDetailedEntityDescription(entity: Pick<LayoutRoom | LayoutFixture, 'enrichment'>): boolean {
-    return (
-        entity.enrichment.type === 'complete' &&
-        entity.enrichment.promptVersion === ENTITY_ENRICHMENT_PROMPT_VERSION &&
-        entity.enrichment.result.details !== null
-    );
+    return entity.enrichment.type === 'complete' && entity.enrichment.promptVersion === ENTITY_ENRICHMENT_PROMPT_VERSION && entity.enrichment.result.details !== null;
 }
 export function blueprintNeedsAnalysis(blueprint: Blueprint): boolean {
     return (
