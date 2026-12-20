@@ -1,0 +1,29 @@
+name: junction-dev
+services:
+    mongo:
+        image: mongo:8.0
+        command: ['mongod', '--replSet', 'junction', '--bind_ip_all']
+        ports: ['127.0.0.1:27018:27017']
+        volumes:
+            - mongo-data:/data/db
+        healthcheck:
+            test:
+                - CMD
+                - mongosh
+                - --quiet
+                - --eval
+                - |
+                    try {
+                        rs.status()
+                    } catch (error) {
+                        if (error.code !== 94) throw error
+                        rs.initiate({ _id: 'junction', members: [{ _id: 0, host: 'mongo:27017' }] })
+                    }
+                    quit(db.hello().isWritablePrimary ? 0 : 1)
+            interval: 10s
+            start_interval: 2s
+            start_period: 30s
+            timeout: 8s
+            retries: 5
+volumes:
+    mongo-data:

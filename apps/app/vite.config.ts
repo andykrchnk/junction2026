@@ -14,5 +14,9 @@ export default defineConfig({
     // Bundle shared UI dependencies so SSR also uses the platform's React instance.
     ssr: { noExternal: ['@repo/design-system', 'motion', 'framer-motion', '@untitledui/icons', '@base-ui/react'] },
     plugins: [tailwindcss(), tanstackStart({ spa: { enabled: true } }), viteReact()],
-    server: { strictPort: true },
+    server: {
+        strictPort: true,
+        // Keep local credentials and inference artifacts outside Vite's workspace access.
+        fs: { allow: ['.', '../../packages', '../../node_modules'] },
+    },
 });

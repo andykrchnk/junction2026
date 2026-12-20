@@ -28,6 +28,7 @@ const EnvZod = z
             .enum(['true', 'false'])
             .default('true')
             .transform((value) => value === 'true'),
+        API_HOST: z.enum(['127.0.0.1', '0.0.0.0']).default('0.0.0.0'),
         PORT: z.coerce.number().int().min(1).max(65535).default(3001),
         APP_ORIGIN: z.url().default('http://localhost:3000'),
         MONGODB_URI: z.string().regex(/^mongodb(?:\+srv)?:\/\//),

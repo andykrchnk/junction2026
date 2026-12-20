@@ -6,7 +6,7 @@ import { startDrawingWorker } from '../features/drawings/processing-jobs';
 
 await Promise.all([db.user.UserModel.init(), db.drawing.DrawingModel.init()]);
 const worker = await startDrawingWorker();
-const server = Bun.serve({ hostname: '0.0.0.0', port: Env.PORT, idleTimeout: 255, fetch: app.fetch });
+const server = Bun.serve({ hostname: Env.API_HOST, port: Env.PORT, idleTimeout: 255, fetch: app.fetch });
 console.log(`API listening on port ${server.port}`);
 
 async function shutdown() {
