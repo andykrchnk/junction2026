@@ -1,0 +1,9 @@
+{
+    "name": "@repo/config",
+    "private": true,
+    "type": "module",
+    "exports": {
+        ".": "./origins.ts",
+        "./public": "./public.ts"
+    }
+}

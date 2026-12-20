@@ -52,7 +52,7 @@ Ctrl+C stops the native processes. Run `pnpm dev:down` to stop and remove the da
 
 Application profiles live in a separate `users` collection with independent IDs, a unique `betterAuthUserId` link, email and timestamps. Renwio-style schema/DTO modules are exposed through `db.user`; request context distinguishes identity, session and application user. Signup retains Better Auth's validation and rate limits, creates the application profile before returning success, and compensates by removing the identity if profile creation fails. Startup initializes the application user indexes. Mongoose and Better Auth share the same MongoDB client.
 
-`VITE_API_URL` is public and is embedded at build time. Keep database credentials and auth secrets server-side. Email verification and password-reset email delivery are outside this PoC.
+[Application origins](packages/config/origins.ts) define the local, remote development and production profiles. [Local ports](packages/config/local.json) are shared by Node, Vite, Bun and the Python launcher. Keep secrets out of both files. The dashboard selects production at build time. The server uses production when `NODE_ENV=production`. The development commands select the matching profile automatically. Email verification and password-reset email delivery are outside this PoC.
 
 ## Blueprint PoC
 
@@ -66,7 +66,7 @@ The Agents SDK session is reconstructed from saved MongoDB question/answer turns
 
 ## Drawing processing backend integration
 
-Set server-only `INFERENCE_BASE_URL` and `INFERENCE_API_KEY` together. For [local inference](apps/inference/README.md), use the generated loopback configuration. For remote inference, use the public HTTPS base address of the service; the key must match its ASCII key of at least 32 characters. Neither value is exposed to the browser. `INFERENCE_TIMEOUT_MS` defaults to 240000 and accepts 5000–240000. With neither setting present, detection reports `not_configured` and new OpenAI analyses wait for configuration. Chat remains available for already analyzed sessions.
+For remote inference, set the server-only `INFERENCE_API_KEY` to the service's ASCII key of at least 32 characters. Local development supplies its own key. `INFERENCE_TIMEOUT_MS` defaults to 240000 and accepts 5000–240000. Without an inference key, detection reports `not_configured` and new OpenAI analyses wait for configuration. Chat remains available for already analyzed sessions.
 
 After upload, each page's backend job saves NN detection before requesting OpenAI analysis for that page. Other pages can detect or analyze concurrently; no frontend processing loop is involved. OpenAI receives saved candidate context and is instructed to verify rather than blindly repeat predictions. The authenticated mutations `drawings.detect({ id, page })` and `drawings.analyze({ id })` enqueue work and return promptly. Completed inference and entity checkpoints are reused. Page failures retain saved results and do not block siblings; explicit retries resume incomplete work. The browser polls progress and subscribes to live chat tool activity. TLS certificate verification remains enabled; configure the public inference hostname with a valid certificate rather than an old tunnel address.
 
@@ -148,9 +148,9 @@ Set it back to `true` and redeploy/restart to create more accounts.
 [`.railway/railway.ts`](.railway/railway.ts) declares the app and server services with repository-root Docker builds, health checks and restart policies. It provisions no database or volume. Both services follow `master` after review/merge.
 
 1. Link the intended Railway project/environment and enable generated public domains for both services.
-2. Set shared `APP_ORIGIN` to the dashboard origin and `API_URL` to the public API origin, both HTTPS with no trailing slash.
+2. Verify the production origins in [the shared config](packages/config/origins.ts) before deployment. Forks must replace the production domains with their own.
 3. Set the server variables `MONGODB_URI`, `MONGODB_DB_NAME`, `BETTER_AUTH_SECRET` and `OPENAI_API_KEY`. `preserve()` retains these Railway-managed secrets; it does not generate them. Model selection lives in the server's source configuration.
 4. Run `railway config plan`, review the result, then apply the configuration when deployment is authorized.
-5. Verify the API `/health`, registration, login, authenticated refresh and logout. Rebuild the app when changing `API_URL`.
+5. Verify the API `/health`, registration, login, authenticated refresh and logout. Rebuild the app when changing the API origin.
 
 Atlas must allow the server's egress and the database user must have access to the selected database. Use separate secrets and databases per environment. Do not apply IaC to an unrelated existing environment: this file manages the complete two-service environment.

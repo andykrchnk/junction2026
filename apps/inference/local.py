@@ -7,6 +7,7 @@ import subprocess
 import sys
 import time
 
+from api.config import LocalPorts
 from decisions.setup import GATEWAY, MODEL, sync_gateway
 from setup_local import APP, LOCAL, python, setup
 
@@ -18,6 +19,7 @@ def serve():
     signal.signal(signal.SIGTERM, stop)
     signal.signal(signal.SIGINT, stop)
     # Recheck dependencies and model digests even after an interrupted setup.
+    ports = LocalPorts.load()
     setup()
     decisions = (GATEWAY / "bin/python").is_file() and MODEL.is_dir()
     if decisions:
@@ -30,7 +32,6 @@ def serve():
     if not key_file.exists():
         with open(key_file, "x", opener=lambda path, flags: os.open(path, flags, 0o600)) as file:
             file.write(f"INFERENCE_API_KEY={secrets.token_hex(32)}\n")
-            file.write("INFERENCE_BASE_URL=http://127.0.0.1:8002\n")
     config = dict(line.split("=", 1) for line in key_file.read_text().splitlines())
     device = os.environ.get(
         "INFERENCE_DEVICE",
@@ -48,7 +49,7 @@ def serve():
                     "uvicorn",
                     "service:app" if worker else "main:application",
                     "--host",
-                    "127.0.0.1",
+                    ports.host,
                     "--port",
                     str(port),
                 ],
@@ -64,14 +65,14 @@ def serve():
     try:
         start(
             "cubicasa",
-            8003,
+            ports.geometry,
             INFERENCE_CONCURRENCY="1",
             INFERENCE_LOCAL_MODEL="cubicasa-detail",
             INFERENCE_DEVICE=device,
         )
         start(
             "ocr",
-            8004,
+            ports.ocr,
             INFERENCE_CONCURRENCY="1",
             INFERENCE_LOCAL_MODEL="paddleocr",
             INFERENCE_DEVICE="cpu",
@@ -81,12 +82,11 @@ def serve():
         )
         start(
             "api",
-            8002,
+            ports.inference,
             interpreter=GATEWAY / "bin/python" if decisions else None,
             DECISION_MODEL_PATH=str(MODEL) if decisions else "",
             HF_HUB_OFFLINE="1",
-            CUBICASA_DETAIL_URL="http://127.0.0.1:8003",
-            PADDLEOCR_URL="http://127.0.0.1:8004",
+            INFERENCE_RUNTIME="local",
             PIPELINE_CONCURRENCY="1",
         )
         while all(child.poll() is None for child in children):

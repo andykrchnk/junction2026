@@ -89,7 +89,7 @@ export async function detectDrawing(params: DetectDrawingParams) {
             outcome = 'completed';
             return ensureDrawingCovers({ drawing: await readDrawing(params), ownerId: params.ownerId });
         }
-        if (!Env.INFERENCE_BASE_URL || !Env.INFERENCE_API_KEY) {
+        if (!Env.INFERENCE_API_KEY) {
             await db.drawing.DrawingModel.updateOne(
                 { ...ownedBlueprint, ...validLease() },
                 {

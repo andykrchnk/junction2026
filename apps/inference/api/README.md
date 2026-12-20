@@ -30,7 +30,8 @@ Invalid or truncated input returns 422.
 ## Operations
 
 The API requires an ASCII `INFERENCE_API_KEY` of at least 32 characters.
-`CUBICASA_DETAIL_URL` and `PADDLEOCR_URL` point to the private workers.
+[config.py](config.py) uses Compose service names by default. The native launcher
+selects the loopback worker ports from [local.json](../../../packages/config/local.json).
 `PIPELINE_CONCURRENCY` limits concurrent requests to 1–32 (default 15).
 Geometry and OCR uploads are limited to one image, 25 MiB and 40 million pixels.
 Busy workers return HTTP 503 with `Retry-After`.

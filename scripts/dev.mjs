@@ -6,11 +6,11 @@ import { createServer } from 'node:net';
 import { setTimeout as delay } from 'node:timers/promises';
 import { parseEnv } from 'node:util';
 
+import { local, origins } from '../packages/config/origins.ts';
+
 const children = new Set();
 const shutdown = new AbortController();
-const inference = 'http://127.0.0.1:8002';
-const app = 'http://127.0.0.1:3000';
-const api = 'http://127.0.0.1:3001';
+const { APP_URL: app, API_URL: api, INFERENCE_URL: inference } = origins.local;
 
 function stop(code) {
     if (shutdown.signal.aborted) return;
@@ -55,8 +55,8 @@ async function waitFor(url, timeout) {
 
 async function run() {
     // Don't mistake another checkout's server for a successful startup.
-    for (const port of [3000, 3001, 8002, 8003, 8004]) {
-        const probe = createServer().listen(port, '127.0.0.1');
+    for (const port of [local.app, local.api, local.inference, local.geometry, local.ocr]) {
+        const probe = createServer().listen(port, local.host);
         await once(probe, 'listening');
         probe.close();
     }
@@ -85,20 +85,18 @@ async function run() {
     const secret = '.local/auth-secret';
     if (!existsSync(secret)) writeFileSync(secret, randomBytes(32).toString('hex'), { flag: 'wx', mode: 0o600 });
     start('bun', ['--env-file=../../.env', '--watch', 'src/app/index.ts'], 'apps/server', {
-        API_HOST: '127.0.0.1',
-        PORT: '3001',
-        APP_ORIGIN: app,
-        BETTER_AUTH_URL: api,
+        APP_ENV: 'local',
+        API_HOST: local.host,
+        PORT: String(local.api),
         BETTER_AUTH_SECRET: readFileSync(secret, 'utf8').trim(),
         ALLOW_SIGNUP: 'true',
         MONGODB_URI: 'mongodb://127.0.0.1:27018/?replicaSet=junction&directConnection=true',
         MONGODB_DB_NAME: 'junction_dev',
-        INFERENCE_BASE_URL: inference,
         INFERENCE_API_KEY,
         DRAWING_PROCESSING_CONCURRENCY: '1',
     });
     await waitFor(api + '/health', 45_000);
-    start('./node_modules/.bin/vite', ['--host', '127.0.0.1', '--port', '3000'], 'apps/app', { VITE_API_URL: api });
+    start('./node_modules/.bin/vite', [], 'apps/app', { APP_ENV: 'local' });
     await waitFor(app, 60_000);
     console.log(`\nDashboard ${app}   API ${api}   Inference ${inference}\n`);
 }

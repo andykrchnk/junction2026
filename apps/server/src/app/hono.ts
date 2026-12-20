@@ -11,7 +11,7 @@ import { authContextMiddleware } from '../middlewares/auth-context.middleware';
 import type { AuthRequestContextVariables } from '../services/better-auth';
 import { $$betterAuth } from '../services/better-auth';
 import { $$userCreationService } from '../services/user-creation.service';
-import { Env } from '../shared/env';
+import { config } from '../shared/config';
 import { appRouter } from '../trpc/app.trpc';
 import { drawingFiles } from './routes/drawing-files';
 
@@ -19,7 +19,7 @@ const RegistrationResponseZod = z.object({ user: z.object({ id: UserZod.shape.be
 
 export const app = new Hono<{ Variables: AuthRequestContextVariables }>();
 app.use('*', secureHeaders());
-app.use('/api/*', cors({ origin: Env.APP_ORIGIN, credentials: true, exposeHeaders: ['set-auth-token'] }));
+app.use('/api/*', cors({ origin: config.APP_URL, credentials: true, exposeHeaders: ['set-auth-token'] }));
 app.get('/health', async (c) => {
     await database.command({ ping: 1 });
     return c.json({ status: 'ok' });

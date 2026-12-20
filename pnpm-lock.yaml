@@ -53,6 +53,9 @@ importers:
       '@fontsource-variable/geist':
         specifier: ^5.3.0
         version: 5.3.0
+      '@repo/config':
+        specifier: workspace:*
+        version: link:../../packages/config
       '@repo/design-system':
         specifier: workspace:*
         version: link:../../packages/design-system
@@ -198,6 +201,9 @@ importers:
       '@openai/agents':
         specifier: ^0.22.0
         version: 0.22.0(supports-color@7.2.0)(ws@8.23.0)(zod@4.6.7)
+      '@repo/config':
+        specifier: workspace:*
+        version: link:../../packages/config
       '@repo/types':
         specifier: workspace:*
         version: link:../../packages/types
@@ -241,6 +247,8 @@ importers:
       '@types/bun':
         specifier: latest
         version: 1.4.4
+
+  packages/config: {}
 
   packages/design-system:
     dependencies:

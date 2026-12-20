@@ -27,7 +27,7 @@ pnpm dev:ui
 
 - Platform: http://127.0.0.1:3000 (real TanStack platform, not the earlier sample dashboard).
 - Storybook: http://127.0.0.1:6006.
-- API: existing server at localhost:3001; authentication and live data need its environment and MongoDB configured. UI setup does not bypass authentication.
+- API: existing server at 127.0.0.1:3001; authentication and live data need its environment and MongoDB configured. UI setup does not bypass authentication.
 
 `pnpm dev:platform` and `pnpm dev:storybook` run either separately. Stop old processes on those ports before starting the combined command.
 
@@ -51,7 +51,7 @@ Platform pages stay in `apps/app/src/pages` and features stay in their existing 
 
 Use the registry from `packages/design-system`, not `apps/app`, to prevent a second component copy. Preserve deliberate local changes when importing updates.
 
-The local platform URL explicitly uses IPv4 to avoid another localhost service bound only to IPv6. Configure the API APP_ORIGIN to match the platform URL when testing authentication.
+The local platform URL explicitly uses IPv4 to avoid another localhost service bound only to IPv6. Use the local profile for both the platform and API when testing authentication.
 
 ## Session dashboard prototypes
 

@@ -1,6 +1,5 @@
 {
     "prettier": {
-        ".railway/railway.ts": "ea39101dc0d7e9624808f3edcabc463f020298477757f61b770708f9a532f1c9",
         "apps/app/src/components/app-header.tsx": "aaad3ef880e67ccac97e5b954805653efcb581f9b7426a35fb971e9b6081b2a1",
         "apps/app/src/components/session-dashboard/session-layouts.tsx": "73b891067eeae3f929add14c4f37645b16d1cf75052509c1004bd19d4b266e4b",
         "apps/app/src/features/authentication/auth-form.tsx": "e39e941fb99ea7e7432535011fd8e2ef5020b7c862073618c58fd2a3a73800a5",
@@ -116,7 +115,6 @@
         "apps/app/src/stories/SessionStatus.stories.tsx": "a269d00e1d723ef2d8e8b3b449caff55df52c55df52ad4edb271b05eaf7c9eb1",
         "apps/app/src/stories/TableExplorations.stories.tsx": "dd9b3f919d607cf954b25daa2b04b49e12019eb8bc0c2730cc6b67db052d897a",
         "apps/app/src/stories/ViewSwitch.stories.tsx": "3c7d72e5c91b5085da7267348126bc0fafc6501c5ebadc5c8aaf3e3a1622059c",
-        "apps/app/vite.config.ts": "6fe2b7defa959404f2f168a6a84ca3ea905acc9c3b562824fc4d70b1dc377d3e",
         "apps/server/src/db/connection.ts": "e06c8dbe785de6e1c5a2976719036f0aaa62d4e21e2b72f53fffe4381228921b",
         "apps/server/src/db/drawing.schema.ts": "6713f6339f0ce2a65c10ff09e2269eb9c5efe4d0aa2c49791ec44d1e52400d4f",
         "apps/server/src/db/index.ts": "b0b46ec0efd374fa1b6269dbf7c43afe3775d1ee623db9c8713079269ba5e155",
@@ -126,7 +124,6 @@
         "apps/server/src/db/migrations/existing-comments-to-annotations.ts": "3c5c1cafb50d3515e237c99c6cc99e5338a7e8a50d37658a3e9a2222a14be616",
         "apps/server/src/db/user.schema.ts": "01599432650c7c3b5316a8d6051236b72e728561411f90cbe370b7d927429cd7",
         "apps/server/src/middlewares/auth-context.middleware.ts": "153e01d820a3113e145eb465784d2fd36254472aece4150e7422bca3bfdb3034",
-        "apps/server/src/services/better-auth.ts": "36ed1cddee6b30c54d34403e9c4871cd9ca7a2431af2e9520e7723aa990b1950",
         "apps/server/src/services/user-creation.service.ts": "cf0aee1882897e2687dcccbdae814dd7c7973737dae04aa3e15c95160dc5865d",
         "apps/server/src/shared/trpc.ts": "b28510c226a012196f0094f23a56f6b02d2ec6978b12b49b42d02fadd66f4cc6",
         "packages/types/src/auth.ts": "321085fdd09575cefaf822a2bbbbc68414d067453243bb436d7698f685c94a52",

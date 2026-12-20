@@ -3,6 +3,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { TRPCError } from '@trpc/server';
 import { z } from 'zod';
 
+import { config } from '../../shared/config';
 import { Env } from '../../shared/env';
 import type { Raster } from '../processing/raster';
 import { InferenceError } from './inference-error';
@@ -35,9 +36,9 @@ async function requestPrediction<T extends { prediction: { image: { width: numbe
     path,
     schema,
 }: PredictRasterParams & { path: '/v1/geometry' | '/v1/ocr'; schema: z.ZodType<T> }) {
-    if (!Env.INFERENCE_BASE_URL || !Env.INFERENCE_API_KEY) throw new Error('The inference service is not configured.');
+    if (!Env.INFERENCE_API_KEY) throw new Error('The inference service is not configured.');
     const signal = AbortSignal.any([callerSignal, AbortSignal.timeout(Env.INFERENCE_TIMEOUT_MS)]);
-    const url = new URL(path, Env.INFERENCE_BASE_URL);
+    const url = new URL(path, config.INFERENCE_URL);
     try {
         for (let attempt = 0; attempt <= MAX_BUSY_RETRIES; attempt += 1) {
             signal.throwIfAborted();
@@ -106,8 +107,8 @@ async function decide<T>({
     signal: AbortSignal;
     schema: z.ZodType<T>;
 }) {
-    const url = Env.INFERENCE_BASE_URL && new URL('/v1/decisions', Env.INFERENCE_BASE_URL);
-    if (!url || !Env.INFERENCE_API_KEY || !['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname)) {
+    const url = new URL('/v1/decisions', config.INFERENCE_URL);
+    if (!Env.INFERENCE_API_KEY || !['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname)) {
         throw new TRPCError({ code: 'PRECONDITION_FAILED', message: 'Local verification requires a loopback inference server.' });
     }
     const response = await fetch(url, {
