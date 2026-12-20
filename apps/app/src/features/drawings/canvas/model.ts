@@ -1,31 +1,22 @@
 import { createEffect, createEvent, createStore, sample } from 'effector';
-import { debounce, readonly } from 'patronum';
-import { TRPCClientError } from '@trpc/client';
+import { readonly } from 'patronum';
 import { z } from 'zod';
-import {
-    CanvasStateZod,
-    DrawingZod,
-    DeleteEntityZod,
-    type DeleteEntity,
-    type UpdateEntityClass,
-    type CanvasState,
-    type SaveCanvas,
-    type DetectedProperty,
-    type CanvasVisibilityMode,
-} from '@repo/types';
+
+import { type CanvasVisibilityMode, type DeleteEntity, DeleteEntityZod, type DetectedProperty, DrawingZod, type UpdateEntityClass } from '@repo/types';
 import { queryClient, trpc, trpcClient } from '@/shared/trpc';
-import { readLocal, writeLocal } from '../canvas-storage';
+
 import { $$drawings, type CanvasRegion } from '../model';
+import { createPersistenceModel } from './persistence/model';
+import { readLocal, writeLocal } from './storage';
 
 export type ObjectSelection = { page: number; index: number };
 
-type SaveStatus = { type: 'saved' | 'dirty' | 'saving' } | { type: 'error'; message: string; conflict: boolean };
 const VisibilityZod = z.object({ room: z.boolean(), icon: z.boolean(), junction: z.boolean() });
 
 // Each mounted drawing owns its lifecycle; late requests cannot change another canvas.
-export function createCanvasModel(id: string, storageKey: string) {
-    const changed = createEvent<string>();
-    const saveRequested = createEvent();
+export function createCanvasModel(id: string, userId: string) {
+    const storageKey = `junction:canvas:${userId}:${id}`;
+    const persistence = createPersistenceModel(id, storageKey);
     const allObjectsShown = createEvent();
     const agentVisibilityApplied = createEvent<{
         requestId: string;
@@ -58,9 +49,6 @@ export function createCanvasModel(id: string, storageKey: string) {
     const $selection = createStore<ObjectSelection[]>([]);
     const $focus = createStore<{ object: ObjectSelection; sequence: number } | null>(null);
     const $regionFocus = createStore<(CanvasRegion & { sequence: number }) | null>(null);
-    const $document = createStore<string | null>(null);
-    const $revision = createStore(0);
-    const $status = createStore<SaveStatus>({ type: 'saved' });
     const $selected = createStore<ObjectSelection | null>(null);
     const $classResult = createStore<
         { type: 'idle' } | { type: 'saved'; blueprintId: string; entityId: string } | { type: 'error'; blueprintId: string; entityId: string; message: string }
@@ -68,17 +56,11 @@ export function createCanvasModel(id: string, storageKey: string) {
     const $deleteError = createStore<{ blueprintId: string; entityId: string; message: string } | null>(null);
     const savedVisibility = VisibilityZod.safeParse(readLocal(`${storageKey}:layers`));
     const $visibility = createStore(savedVisibility.success ? savedVisibility.data : { room: true, icon: true, junction: false });
-    const loadFx = createEffect(async () => CanvasStateZod.parse(await trpcClient.drawings.getCanvas.query({ id })));
-    const saveFx = createEffect(async (input: SaveCanvas) => CanvasStateZod.parse(await trpcClient.drawings.saveCanvas.mutate(input)));
-    const retainRecoveryFx = createEffect((state: CanvasState) => writeLocal(`${storageKey}:recovery`, state));
     const retainVisibilityFx = createEffect((visibility: z.infer<typeof VisibilityZod>) => writeLocal(`${storageKey}:layers`, visibility));
     const updateEntityClassFx = createEffect(async (input: UpdateEntityClass) => {
         const drawing = DrawingZod.parse(await trpcClient.drawings.updateEntityClass.mutate(input));
         queryClient.setQueryData(trpc.drawings.get.queryKey({ id }), drawing);
-        await Promise.all([
-            queryClient.invalidateQueries(trpc.drawings.get.queryFilter({ id })),
-            queryClient.invalidateQueries(trpc.drawings.list.queryFilter()),
-        ]);
+        await Promise.all([queryClient.invalidateQueries(trpc.drawings.get.queryFilter({ id })), queryClient.invalidateQueries(trpc.drawings.list.queryFilter())]);
         return drawing;
     });
 
@@ -139,9 +121,7 @@ export function createCanvasModel(id: string, storageKey: string) {
             // Materialize disabled types before enabling them so unrelated objects stay hidden.
             if (change.mode !== 'hide') {
                 const enabledTypes = new Set(
-                    change.objects
-                        .filter((object) => (change.mode === 'reset' ? change.scopePages.includes(object.page) : targets.has(key(object))))
-                        .map((object) => object.type),
+                    change.objects.filter((object) => (change.mode === 'reset' ? change.scopePages.includes(object.page) : targets.has(key(object)))).map((object) => object.type),
                 );
                 for (const object of change.objects) if (enabledTypes.has(object.type) && !visibility[object.type]) nextHidden.add(key(object));
                 for (const type of enabledTypes) nextVisibility[type] = true;
@@ -194,7 +174,7 @@ export function createCanvasModel(id: string, storageKey: string) {
         fn: (items, { object }) => items.filter((item) => item.page !== object.page || item.index !== object.index),
         target: $selection,
     });
-    sample({ clock: loadFx.doneData, fn: (state) => state.document, target: $document });
+
     sample({ clock: selected, target: $anchor });
     sample({
         clock: rangeSelected,
@@ -248,41 +228,8 @@ export function createCanvasModel(id: string, storageKey: string) {
     });
     sample({ clock: visibilityChanged, filter: (change) => !change.visible, fn: () => null, target: selected });
     sample({ clock: $visibility, target: retainVisibilityFx });
-    sample({ clock: loadFx.doneData, fn: (state) => state.revision, target: $revision });
-    sample({ clock: changed, target: $document });
-    sample({ clock: changed, source: $revision, fn: (revision, document) => ({ document, revision }), target: retainRecoveryFx });
-    sample({
-        clock: changed,
-        source: $status,
-        filter: (status) => status.type !== 'error' && status.type !== 'saving',
-        fn: (): SaveStatus => ({ type: 'dirty' }),
-        target: $status,
-    });
-    sample({ clock: debounce(changed, 1000), target: saveRequested });
-    sample({
-        clock: saveRequested,
-        source: { document: $document, revision: $revision, status: $status, pending: saveFx.pending },
-        filter: ({ document, status, pending }) => document !== null && status.type !== 'saved' && !(status.type === 'error' && status.conflict) && !pending,
-        fn: ({ document, revision }) => ({ id, document: document ?? '', revision }),
-        target: saveFx,
-    });
-    sample({ clock: saveFx, fn: (): SaveStatus => ({ type: 'saving' }), target: $status });
-    sample({ clock: saveFx.doneData, fn: (state) => state.revision, target: $revision });
-    sample({ clock: saveFx.doneData, source: $document, fn: (document, state) => ({ document, revision: state.revision }), target: retainRecoveryFx });
-    sample({
-        clock: saveFx.done,
-        source: $document,
-        fn: (document, { params }): SaveStatus => ({ type: document === params.document ? 'saved' : 'dirty' }),
-        target: $status,
-    });
-    sample({ clock: saveFx.done, source: $document, filter: (document, { params }) => document !== params.document, target: saveRequested });
-    sample({
-        clock: saveFx.failData,
-        fn: (error): SaveStatus => ({ type: 'error', message: error.message, conflict: error instanceof TRPCClientError && error.data?.code === 'CONFLICT' }),
-        target: $status,
-    });
-
     return {
+        persistence,
         allObjectsShown,
         agentVisibilityApplied,
         $agentVisibility: readonly($agentVisibility),
@@ -305,18 +252,11 @@ export function createCanvasModel(id: string, storageKey: string) {
         focusRequested,
         $selection: readonly($selection),
         $focus: readonly($focus),
-        changed,
-        saveRequested,
         selected,
         visibilityChanged,
-        loadFx,
-        saveFx,
         $selected: readonly($selected),
         $visibility: readonly($visibility),
-        $revision: readonly($revision),
-        $status: readonly($status),
     };
 }
 
 export type CanvasModel = ReturnType<typeof createCanvasModel>;
-export type LoadedCanvas = CanvasState;

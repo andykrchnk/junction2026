@@ -2,7 +2,7 @@ import hooks from 'eslint-plugin-react-hooks';
 import imports from 'eslint-plugin-simple-import-sort';
 import tseslint from 'typescript-eslint';
 
-const layers = ['routes', 'pages', 'widgets', 'features', 'entities', '{shared,components/ui}'];
+const layers = ['routes', 'pages', 'widgets', 'features', 'entities', '{shared,components}'];
 
 function restrictImports(directories) {
     return ['error', { patterns: [{ group: directories.flatMap((dir) => [`@/${dir}`, `@/${dir}/**`, `**/${dir}`, `**/${dir}/**`]), message: 'Import only from lower layers.' }] }];
