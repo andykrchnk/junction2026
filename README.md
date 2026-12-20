@@ -123,7 +123,7 @@ blob URLs; available detection rasters are fetched through the authenticated API
 pnpm build
 pnpm check-types
 pnpm lint
-pnpm format:check
+pnpm quality
 pnpm check-infra
 bun test apps/server/test/drawings.test.ts packages/types/test/analysis.test.ts
 ```

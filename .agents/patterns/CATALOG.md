@@ -10,6 +10,7 @@ Read only the patterns relevant to the affected decisions, then inspect their ex
 - [Design and shadcn components](design-system.md)
 - [Type ownership](type-ownership.md)
 - [Zod schemas](zod-schemas.md)
+- [Backend services](services.md)
 - [Hono and tRPC routes](hono-routes.md)
 - [Access control](access-control.md)
 - [MongoDB ownership](mongo.md)

@@ -8,7 +8,7 @@ Shared workflows live in `.agents/skills`; implementation conventions live in `.
 
 1. Read the task and latest decisions, then [the pattern catalog](.agents/patterns/CATALOG.md) and affected patterns. Inspect their examples and callers before adding abstractions.
 2. State the scope, request owner and state owner. Follow existing contracts and make the smallest coherent change. Do not introduce speculative services, queues, models or refactors.
-3. Keep business state in Effector models and business operations with their feature. Validate untrusted data once at its boundary. Never use `any`, `@ts-ignore`, or assertions to silence type errors.
+3. Keep frontend business state in Effector models and backend operations in domain services. Validate untrusted data once at its boundary. Never use `any`, `@ts-ignore`, or assertions to silence type errors.
 4. Verify the affected packages, inspect changed UI, and review the complete task diff with [pattern-review](.agents/skills/pattern-review/SKILL.md). Fix in-scope findings and re-review. Report verification limitations honestly.
 5. Commit or publish only when authorized. Follow [CONTRIBUTING.md](CONTRIBUTING.md) and use [pr-description](.agents/skills/pr-description/SKILL.md) for PRs.
 
@@ -26,11 +26,15 @@ Renwio's typed tRPC client and Better Auth client own transport. Effector owns a
 
 ## Server
 
-Hono owns HTTP orchestration. tRPC validates shared input/output contracts and enforces authorization. Better Auth is the identity provider and owns credentials and sessions; application users live in `users`, linked by `betterAuthUserId`. Follow Renwio's Mongoose schema/DTO modules and `db.user` facade, with distinct identity/session/application-user request context. Use the shared MongoDB connection. Local development uses Compose MongoDB with a single-node replica set. Deployments use Atlas. Keep environment validation at startup and never expose secrets through client bundles, logs or error responses.
+Put new backend operations in `apps/server/src/services/` and tRPC routers in `apps/server/src/trpc/routers/`. Follow the [service conventions](.agents/patterns/services.md). Hono owns HTTP orchestration. tRPC validates shared input/output contracts and enforces authorization. Better Auth is the identity provider and owns credentials and sessions; application users live in `users`, linked by `betterAuthUserId`. Follow Renwio's Mongoose schema/DTO modules and `db.user` facade, with distinct identity/session/application-user request context. Use the shared MongoDB connection. Local development uses Compose MongoDB with a single-node replica set. Deployments use Atlas. Keep environment validation at startup and never expose secrets through client bundles, logs or error responses.
+
+## Python
+
+Keep FastAPI handlers focused on transport and validation. Keep SDK calls with the model adapter. TypeScript owns application policy. Use Ruff for formatting and imports and Pyright for type checks.
 
 ## Verification
 
-Use pnpm (see `packageManager`), Bun for the API runtime. Run `pnpm check-types`, `pnpm lint`, `pnpm format:check`, and `pnpm build`. Narrow checks may run during individual steps. Do not write or modify tests unless the user directly asks for tests. Never claim unrun checks passed. Record a demo only when requested.
+Use pnpm (see `packageManager`), Bun for the API runtime. Run `pnpm check-types`, `pnpm lint`, `pnpm quality` (includes formatting), and `pnpm build`. Follow [the quality baseline](CONTRIBUTING.md#quality-checks) and never add exemptions to pass checks. Narrow checks may run during individual steps. Do not write or modify tests unless the user directly asks for tests. Never claim unrun checks passed. Record a demo only when requested.
 
 <!-- BEGIN:turborepo-agent-rules -->
 

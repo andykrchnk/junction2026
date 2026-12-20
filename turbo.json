@@ -9,7 +9,8 @@
             "outputs": ["dist/**", ".output/**"]
         },
         "lint": {
-            "dependsOn": ["^lint"]
+            "dependsOn": ["^lint"],
+            "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/eslint.config.mjs"]
         },
         "check-types": {
             "dependsOn": ["^check-types"]

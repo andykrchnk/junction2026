@@ -4,7 +4,15 @@ Create `feature/<description>` branches from the latest `master`; open PRs to `m
 
 Commit after each requested implementation step with Conventional Commits: `<type>(optional scope): <present-tense description>`, lowercase type and no trailing period. Review the complete diff, run relevant checks, and report limits in the PR. Never commit credentials, environment files, dependency directories or private datasets. Merge through review; do not merge the PR automatically.
 
-`pnpm install` enables the shared pre-commit hook. It runs `pnpm format` across the project and restages only files already staged for the commit. Other formatting changes remain unstaged. Partially staged files must be fully staged or unstaged before committing.
+## Quality checks
+
+Run `pnpm install` to enable the pre-commit hook. It uses lint-staged to hide unstaged edits in partially staged files, fix imports and formatting, and check staged source. Review staged changes after automatic fixes. Install uv for Python checks.
+
+- `pnpm quality` checks formatting, TypeScript imports and hooks, and inference Python with Ruff and Pyright. Pyright runs in an isolated Python 3.11 environment without model packages. It checks project code and available stubs, skipping unresolved SDK imports.
+- `pnpm lint` also applies workspace lint rules to existing source. Import ordering, service conventions and hook dependencies are warnings there and errors in the quality check.
+- `pnpm format:check` checks Prettier alone. Use four spaces, single quotes and a 180-column target. Group imports by side effects, Node built-ins, external packages, workspace aliases and relative modules.
+
+[The baseline](scripts/quality-baseline.json) records existing violations by tool, path and SHA-256 digest. Editing a file invalidates its exemption. Fix the file and remove its stale entries when convenient. Never refresh hashes to bypass a failure. The pre-commit hook ignores exemptions. Avoid repository-wide formatting during unrelated work.
 
 ## Platform UI work
 
