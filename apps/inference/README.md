@@ -4,6 +4,47 @@ The production pipeline is CubiCasa geometry and bounded wall-aligned cleanup,
 PaddleOCR text extraction, and Decisions verification. Consumers use
 `POST /v1/process`; its response contains only the agreed drawing objects.
 
+## Local inference on Apple Silicon
+
+Install pnpm and uv. From the repository root, run:
+
+```sh
+pnpm setup:inference
+pnpm dev:inference
+```
+
+Setup installs separate Python 3.11 environments, downloads missing model files
+and verifies their SHA-256 digests. The CubiCasa checkpoint stays in
+`apps/inference/cubicasa/weights`. The environments, OCR weights, generated key
+and per-request drawing artifacts stay under the ignored `.local/inference`.
+Run setup again after dependency changes. Stop the processes with Ctrl+C.
+
+The API listens on loopback port 8002. CubiCasa Detail uses MPS on Apple Silicon
+(port 8003). Use `INFERENCE_DEVICE=cpu pnpm dev:inference` to force CPU geometry.
+PaddleOCR runs on CPU (port 8004). Readiness requires both models to load.
+In another terminal, check readiness and submit a PNG or JPEG:
+
+```sh
+curl -fsS http://127.0.0.1:8002/health/ready
+(
+    . .local/inference/local.env
+    curl -fsS "$INFERENCE_BASE_URL/v1/process" -H "X-API-Key: $INFERENCE_API_KEY" -F image=@drawing.png
+)
+```
+
+For the [full local stack](../../README.md#local-development), stop any standalone
+inference process and run `pnpm dev` at the repository root. The launcher starts
+inference and passes its local credentials to the API automatically.
+
+The standalone inference
+command requires no Atlas or cloud AI credentials. It skips Gemini verification,
+returns baseline geometry with `X-Processing-Degraded: gemini` (possibly alongside
+other flags), and saves OCR tokens in the private request artifacts. Names and
+measurements may be missing. The legacy gateway is disabled locally. The dashboard
+backend still uses OpenAI for subsequent analysis and chat when configured.
+
+## GPU deployment
+
 The standalone Compose project is named `junction-processing`. Existing servers
 using `junction-model-comparison` should migrate through the Ansible deployment
 first; it stops the old core before claiming the same ports and GPU resources.

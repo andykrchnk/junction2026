@@ -56,10 +56,16 @@ def process(image, image_bytes, settings):
     overview.thumbnail((1200, 1200))
     overview_part = image_part(overview)
     deadline = time.monotonic() + settings.deadline_seconds
-    verifier = Gemini(settings, directory / "gemini", deadline=deadline)
+    verifier = Gemini(settings, directory / "gemini", deadline=deadline) if settings.model else None
+    if verifier is None:
+        degraded.add("gemini")
 
     def evaluate(pair):
         index, target = pair
+        if verifier is None:
+            if target["kind"] == "fixture":
+                target["verification"] = {"resolution": "not_verified", "reason": "gemini"}
+            return None
         if index >= settings.max_targets or time.monotonic() >= deadline:
             if target["kind"] == "fixture":
                 target["verification"] = {
@@ -163,7 +169,8 @@ def process(image, image_bytes, settings):
                     if result
                 )
     finally:
-        verifier.close()
+        if verifier is not None:
+            verifier.close()
     if any(
         target["kind"] == "fixture"
         and target.get("decision") != "removed"

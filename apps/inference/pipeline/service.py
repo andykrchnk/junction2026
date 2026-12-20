@@ -188,6 +188,8 @@ async def legacy(
     response_format: Literal["json", "zip"] = "json",
 ):
     try:
+        if not request.app.state.settings.legacy_url:
+            raise HTTPException(404, "Legacy inference is disabled")
         data = await acquire_upload(request, image)
         await run_in_threadpool(decode, data)
         async with httpx.AsyncClient(timeout=180, follow_redirects=False) as client:

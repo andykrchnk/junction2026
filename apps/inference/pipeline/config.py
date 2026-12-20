@@ -12,7 +12,7 @@ class Settings:
     ocr_url: str
     legacy_url: str
     artifact_dir: Path
-    model: str = "gemini-decision-1"
+    model: str | None = "gemini-decision-1"
     max_targets: int = 500
     concurrency: int = 15
     gemini_workers: int = 8
@@ -28,16 +28,21 @@ class Settings:
         key = os.environ.get("INFERENCE_API_KEY", "")
         if not key.isascii() or len(key) < 32:
             raise RuntimeError("INFERENCE_API_KEY must be at least 32 ASCII characters")
-        secret_path = os.environ.get("GEMINI_API_KEY_FILE")
-        gemini = (
-            Path(secret_path).read_text().strip()
-            if secret_path
-            else os.environ.get("GEMINI_API_KEY", "")
-        )
-        if not gemini:
-            raise RuntimeError(
-                "Gemini credential required; configure GEMINI_API_KEY_FILE"
+        verification = os.environ.get("INFERENCE_VERIFICATION", "required")
+        if verification not in {"required", "disabled"}:
+            raise RuntimeError("INFERENCE_VERIFICATION must be required or disabled")
+        gemini = ""
+        if verification == "required":
+            secret_path = os.environ.get("GEMINI_API_KEY_FILE")
+            gemini = (
+                Path(secret_path).read_text().strip()
+                if secret_path
+                else os.environ.get("GEMINI_API_KEY", "")
             )
+            if not gemini:
+                raise RuntimeError(
+                    "Gemini credential required; configure GEMINI_API_KEY_FILE"
+                )
         try:
             workers = int(os.environ.get("PIPELINE_GEMINI_WORKERS", "8"))
         except ValueError:
@@ -61,6 +66,7 @@ class Settings:
             os.environ.get("PADDLEOCR_URL", "http://paddleocr:8001"),
             os.environ.get("LEGACY_INFERENCE_URL", "http://inference:8001"),
             Path(os.environ.get("PIPELINE_ARTIFACT_DIR", "/artifacts")),
+            model=cls.model if gemini else None,
             concurrency=concurrency,
             gemini_workers=workers,
         )
